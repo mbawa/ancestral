@@ -5,12 +5,14 @@ export {
   TARGET_IU_OPTIONS,
   DEFAULT_TARGET_IU,
   BSA_PLATEAU,
+  LOW_SUN_UVI_THRESHOLD,
 } from "./constants";
 export { FINE_TUNE_DEFAULTS } from "./00-inputs";
 export type {
   ExposureInput,
   ExposureResult,
   ExposureStatus,
+  SunQuality,
   FitzpatrickType,
   CloudCover,
   AssumptionNote,

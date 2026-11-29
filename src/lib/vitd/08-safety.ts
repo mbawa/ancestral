@@ -5,12 +5,13 @@
 // stops strictly before 0.50 MED, using full horizontal ambient irradiance (NO cylinder
 // factor) because burns are local on upward-facing skin (nose, shoulders).
 //
-// ⚠ WARNING — MED per Fitzpatrick type is not on their methodology page. Our values are
-//   ASSUMPTIONS from the low end of published ranges (see constants.ts). Lower MED →
-//   shorter safe time → more conservative. Verify against a cited table.
+// MED per Fitzpatrick type: low end of the published ranges (see constants.ts for the
+// source, its caveats, and the CIE TC 6-48 TODO). Lower MED → shorter safe time → more
+// conservative. Their calculator's own MED table is not published.
 // LIMITATIONS (theirs): even suberythemal UV causes DNA lesions (CPDs; Young 1998,
 // Sheehan 2002); photosensitizing medications change MED; sunscreen not modelled.
-// UI RULE: always show this limit next to the minutes figure.
+// UI RULE: always show this limit next to the minutes figure, worded as a modelled
+// ceiling, not as a recommended time in the sun.
 // =============================================================================
 
 import { MED_J_PER_M2, SAFETY_MED_FRACTION } from "./constants";

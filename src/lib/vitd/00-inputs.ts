@@ -2,10 +2,10 @@
 // STEP 0 — INPUT RESOLUTION & SANE DEFAULTS
 // -----------------------------------------------------------------------------
 // Required controls (skin type, area, time, location, target) have NO defaults here.
-// Fine-tune controls fall back to the defaults below when the user leaves
-// "More settings" closed. Each default records its directional effect, and the
-// solver surfaces these as assumptions[] so the UI can say
-// "result may be somewhat higher/lower depending on ...".
+// Fine-tune controls live in the "More settings" modal; when the user leaves one
+// unset we fall back to the neutral defaults below. Each default records its
+// directional effect, and the solver surfaces these as assumptions[] so the UI can
+// say "result may be somewhat higher/lower depending on ...".
 // =============================================================================
 
 import { DEFAULT_TARGET_IU } from "./constants";
@@ -13,7 +13,6 @@ import type { AssumptionNote, ExposureInput, ResolvedInputs } from "./types";
 
 export const FINE_TUNE_DEFAULTS = {
   cloudCover: "clear",
-  age: 30,
   altitudeM: 0,
 } as const;
 
@@ -27,8 +26,8 @@ export function resolveInputs(input: ExposureInput): {
   // DEFAULT: "clear" (factor 1.0).
   // EFFECT of default: on a partly cloudy day (0.7) real minutes are ~43% LONGER
   // (1/0.7); overcast (0.3) ~3.3× longer. So the default makes the MINUTES
-  // OPTIMISTIC (too short) but keeps the BURN LIMIT CONSERVATIVE (too short as
-  // well, on a cloudy day you have longer before 0.5 MED). Safe side for burn.
+  // OPTIMISTIC (too short). The real burn limit is also longer on a cloudy day, so
+  // the default keeps the BURN LIMIT CONSERVATIVE (too short).
   // Future: auto-fill from Open-Meteo cloud_cover when online.
   let cloudCover = input.cloudCover;
   if (cloudCover === undefined) {
@@ -42,18 +41,19 @@ export function resolveInputs(input: ExposureInput): {
   }
 
   // --- Age ---------------------------------------------------------------------
-  // DEFAULT: 30 y → ageFactor 0.87 (13% less synthesis than a <=20 y).
-  // [ASSUMPTION] Their page doesn't say what to use when age is skipped.
-  // EFFECT of default: <=20 y: real minutes ~13% SHORTER than shown. 50 y: real
-  // ~32% LONGER. 70 y: real ~75% LONGER.
-  let age = input.age;
+  // DEFAULT: NOT ADJUSTED (ageFactor = 1.00, as for age <= 20).
+  // Reason: their page doesn't say what to use when age is skipped, and any fixed
+  // age would be a number we invented. Neutral also matches their BMI handling.
+  // EFFECT of default: real minutes for adults are LONGER than shown:
+  //   age 30 ≈ +15%, 50 ≈ +52%, 70 ≈ +100%  (1 / 0.87^((age-20)/10)).
+  // Minutes are OPTIMISTIC (short) for adults. No effect on the burn limit.
+  const age = input.age;
   if (age === undefined) {
-    age = FINE_TUNE_DEFAULTS.age;
     assumptions.push({
       factor: "Age",
-      used: "30 years",
+      used: "not adjusted",
       effect:
-        "Skin makes less vitamin D with age: if you are older, you need more time than shown (≈ +30% at 50, ≈ +75% at 70). Younger people need slightly less.",
+        "Skin makes less vitamin D with age: if you are over 20, you need more time than shown (≈ +15% at 30, ≈ +50% at 50, ≈ +100% at 70).",
     });
   }
 

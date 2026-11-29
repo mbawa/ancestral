@@ -9,11 +9,13 @@
 // Output minutes are fractional (exact crossing within the final minute); UI uses the
 // rounded-up `minutesToTargetDisplay`.
 // LIMITATION: the search window is capped (MAX_SEARCH_MINUTES) and stops at sunset.
+// UI HINTS: `sunQuality` ("none" | "low" | "good") drives the "sun angle too low"
+// state; `areaCappedByPlateau` drives the "more skin adds no vitamin D" note.
 // =============================================================================
 
 import { resolveInputs } from "./00-inputs";
 import { cosSolarZenith, localClockToUtc, solarZenithDeg } from "./01-solar";
-import { cloudFactor, estimateUvi } from "./02-uv-index";
+import { estimateUvi } from "./02-uv-index";
 import { erythemalDoseRate, vitaminDWeightedDoseRate } from "./03-uv-dose";
 import { doseToIU } from "./04-vitd-target";
 import {
@@ -24,8 +26,18 @@ import {
 import { melaninFactor } from "./06-skin";
 import { ageFactor, bmiFactor, computeBmi } from "./07-age-bmi";
 import { safetyCeilingJPerM2 } from "./08-safety";
-import { COS_SZA_VALIDATED_MIN, MAX_SEARCH_MINUTES } from "./constants";
-import type { ExposureInput, ExposureResult, ExposureStatus } from "./types";
+import {
+  COS_SZA_VALIDATED_MIN,
+  LOW_SUN_UVI_THRESHOLD,
+  MAX_SEARCH_MINUTES,
+  MIN_COS_SZA,
+} from "./constants";
+import type {
+  ExposureInput,
+  ExposureResult,
+  ExposureStatus,
+  SunQuality,
+} from "./types";
 
 export function calculateExposure(raw: ExposureInput): ExposureResult {
   const { inputs, assumptions } = resolveInputs(raw);
@@ -38,15 +50,15 @@ export function calculateExposure(raw: ExposureInput): ExposureResult {
   const ageF = ageFactor(inputs.age);
   const bmiF = bmiFactor(computeBmi(inputs.weightKg, inputs.heightCm), inputs.age);
   const areaEff = effectiveAreaFraction(inputs.bodyAreaFraction);
+  const areaCappedByPlateau = isAreaCappedByPlateau(inputs.bodyAreaFraction);
   const ceiling = safetyCeilingJPerM2(inputs.skinType);
   const cloud = inputs.cloudCover;
 
-  if (isAreaCappedByPlateau(inputs.bodyAreaFraction)) {
+  if (areaCappedByPlateau) {
     warnings.push(
       "Exposed area above 35% of the body does not add more vitamin D in this model (saturation plateau).",
     );
   }
-  void cloudFactor; // (cloud multiplier is applied inside estimateUvi)
 
   const sample = (minuteIndex: number) => {
     const t = new Date(start.getTime() + (minuteIndex + 0.5) * 60000);
@@ -64,12 +76,20 @@ export function calculateExposure(raw: ExposureInput): ExposureResult {
   };
 
   const first = sample(0);
+  const szaDeg = solarZenithDeg(first.cos);
   const startSnapshot = {
-    solarZenithDeg: solarZenithDeg(first.cos),
+    solarZenithDeg: szaDeg,
+    solarElevationDeg: 90 - szaDeg,
     uviClear: first.uviClear,
     uviAmbient: first.uviAmbient,
     iuPerMinute: first.iuRate,
   };
+
+  // Sun-angle classification for the UI (geometry only; clouds ignored).
+  let sunQuality: SunQuality;
+  if (first.cos <= MIN_COS_SZA) sunQuality = "none";
+  else if (first.uviClear < LOW_SUN_UVI_THRESHOLD) sunQuality = "low";
+  else sunQuality = "good";
 
   if (first.cos > 0 && first.cos < COS_SZA_VALIDATED_MIN && first.eryRate > 0) {
     warnings.push(
@@ -112,12 +132,14 @@ export function calculateExposure(raw: ExposureInput): ExposureResult {
 
   return {
     status,
+    sunQuality,
     targetIU: inputs.targetIU,
     minutesToTarget,
     minutesToTargetDisplay:
       minutesToTarget === null ? null : Math.max(1, Math.ceil(minutesToTarget)),
     safeMinutes,
     iuAtStop: iuAccum,
+    areaCappedByPlateau,
     startSnapshot,
     assumptions,
     warnings,

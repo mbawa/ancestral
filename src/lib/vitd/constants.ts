@@ -19,11 +19,21 @@ export const COS_SZA_VALIDATED_MIN = 0.5;
  * [ASSUMPTION — not in their method] Altitude gain. Their limitations section cites
  * WHO "+10–12% per km" and Blumthaler 1997 (18% ±2%/km, clean alpine air).
  * We use the low end, 10%/km. Default altitude is 0, so this has no effect by default.
+ * User sets it in the "More settings" modal.
  */
 export const ALTITUDE_UVI_GAIN_PER_KM = 0.1;
 
 /** [SOURCED] Cloud multipliers on ambient UV: clear 1.0, partly 0.7, overcast 0.3. */
 export const CLOUD_FACTOR = { clear: 1.0, partly: 0.7, overcast: 0.3 } as const;
+
+/**
+ * [ASSUMPTION — UI classification only, not in their method] "Low sun" threshold on
+ * CLEAR-SKY UVI. UVI 3 is the WHO "moderate" level. With Madronich's formula it equals
+ * cos(SZA) ≈ 0.554 → SZA ≈ 56° → sun elevation ≈ 34° (close to the 35° rule in our
+ * original UI spec). Below it the UI shows "sun angle too low for vitamin D".
+ * Does NOT change any calculated minutes.
+ */
+export const LOW_SUN_UVI_THRESHOLD = 3;
 
 // ---- Step 3: UVI → dose -----------------------------------------------------
 /** [SOURCED] ISO/CIE 17166:2019, WHO: 1 UVI = 25 mW/m² → 1.5 J/m² per minute. */
@@ -46,6 +56,8 @@ export const SDD_IU = 1000;
  * [ASSUMPTION] Reference body area of the SDD = 25% BSA (from the SDD definition in
  * Webb & Engelsen 2006, "across 25% body surface area" on their page). We use it as the
  * denominator for linear area scaling. Their page does not give the formula explicitly.
+ * Rough external cross-check (NIWA summary of McKenzie 2009, UVI 1): our formulas give
+ * ≈ 23 min (full body, linear) and ≈ 233 min (face+hands) vs their ≈ 20 and ≈ 200.
  */
 export const SDD_REFERENCE_BSA = 0.25;
 /** Selectable targets (default first). 4000 = IOM upper limit — UI should flag it. */
@@ -58,6 +70,8 @@ export const GCF = 0.45;
 /**
  * [SOURCED] Area scales linearly up to a plateau of 35% BSA ("conservative modeling
  * plateau", from Bøgh 2011 saturation near ~24% BSA and Jäger 2018).
+ * NOTE: McKenzie 2009 scales linearly to 100% area; this plateau is the biggest
+ * deliberate divergence from it (up to ~2.9× longer times for swimwear/full body).
  */
 export const BSA_PLATEAU = 0.35;
 
@@ -77,28 +91,38 @@ export const BMI_THRESHOLD = 25;
 /** [SOURCED] Stop strictly before 0.50 MED, using full horizontal ambient irradiance (no GCF). */
 export const SAFETY_MED_FRACTION = 0.5;
 /**
- * [ASSUMPTION — MED values are NOT on their methodology page] MED in J/m² (CIE erythemal)
- * per Fitzpatrick type. Chosen from the LOW end of commonly published ranges, so burn limits
- * are conservative (shorter safe time). Sanity-checked against McKenzie 2009 (type II ≈ 250).
- * TODO: replace with a cited table (Fitzpatrick 1988 / CIE / Sayre 1981) and compare to their
- * calculator's behaviour.
+ * [SOURCED-SECONDARY] Typical MED per Fitzpatrick type, LOW END of the published range
+ * (conservative = shorter burn limit). Source: J Cosmet Dermatol 2018;18(1):226–229,
+ * doi:10.1111/jocd.12547, Table 1 (after Fitzpatrick), in mJ/cm² "eff":
+ *   I 15–30 · II 25–35 · III 30–50 · IV 45–60 · V 60–100 · VI 100–120
+ * Converted ×10 to J/m² and taking the low end:
+ * ⚠ WARNING: that table's footnote says "dose of UVA and UVB radiation"; whether it is
+ *   strictly CIE-erythemally weighted is unclear. Individual MEDs vary widely, especially
+ *   Types V–VI (wide ranges in the literature).
+ * TODO: confirm against CIE TC 6-48 "Typical Minimal Erythemal Doses" (paywalled).
+ * Their calculator's own MED table is NOT published on their methodology page.
  */
 export const MED_J_PER_M2: Record<FitzpatrickType, number> = {
-  1: 200,
+  1: 150,
   2: 250,
   3: 300,
-  4: 400,
+  4: 450,
   5: 600,
-  6: 900,
+  6: 1000,
 };
 
 // ---- Step 9: solver ---------------------------------------------------------
 /** [ASSUMPTION] Search window. Beyond 4 h we say "insufficient" rather than a silly number. */
 export const MAX_SEARCH_MINUTES = 240;
 
-/** [ASSUMPTION] Body-area presets (from our UI spec). NOTE: all >= 35% give the SAME minutes (plateau). */
+/**
+ * [ASSUMPTION] Body-area presets (from our UI spec; armsFace added as a distinct option).
+ * NOTE: everything >= 0.35 gives the SAME minutes (plateau). The UI should show the
+ * "more skin adds no vitamin D in this model" note when result.areaCappedByPlateau is true.
+ */
 export const CLOTHING_PRESETS = {
   faceHands: 0.1,
+  armsFace: 0.25,
   shortsTee: 0.4,
   swimwear: 0.8,
   fullBody: 1.0,
