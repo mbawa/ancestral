@@ -1,30 +1,69 @@
 import { CLOTHING_PRESETS, TARGET_IU_OPTIONS } from "@/lib/vitd";
-import type { FitzpatrickType } from "@/lib/vitd";
+import type { DayWindow, FitzpatrickType } from "@/lib/vitd";
 
-// Two-hourly clock times, shown in the user's local time today.
-export const TIME_SLOTS = [
-  { value: "06:00", label: "6 AM", hour: 6 },
-  { value: "08:00", label: "8 AM", hour: 8 },
-  { value: "10:00", label: "10 AM", hour: 10 },
-  { value: "12:00", label: "12 PM", hour: 12 },
-  { value: "14:00", label: "2 PM", hour: 14 },
-  { value: "16:00", label: "4 PM", hour: 16 },
-  { value: "18:00", label: "6 PM", hour: 18 },
-] as const;
+// ---- Time slider helpers ------------------------------------------------------------
+// Slider value = local clock minutes since midnight. Range = sunrise→sunset rounded
+// OUT to whole hours (see getDayWindow). Max is capped at 23:45 so "HH:MM" stays valid.
+export const SLIDER_STEP = 15;
+export const DEFAULT_RANGE = { min: 360, max: 1080 }; // 6 AM–6 PM until location is known
 
-export function nearestSlot(hour: number): string {
-  let best: string = TIME_SLOTS[0].value;
-  let bestDiff = Infinity;
-  for (const s of TIME_SLOTS) {
-    const diff = Math.abs(s.hour - hour);
-    if (diff < bestDiff) {
-      best = s.value;
-      bestDiff = diff;
-    }
-  }
-  return best;
+export interface SliderRange {
+  min: number;
+  max: number;
 }
 
+export function sliderRange(w: DayWindow | null): SliderRange {
+  if (!w || w.polar === "night" || w.sunriseMin === null || w.sunsetMin === null) {
+    return DEFAULT_RANGE;
+  }
+  if (w.polar === "day") return { min: 0, max: 1425 };
+  const min = Math.floor(w.sunriseMin / 60) * 60;
+  let max = Math.min(1425, Math.ceil(w.sunsetMin / 60) * 60);
+  if (max - min < 120) max = Math.min(1425, min + 120);
+  return { min, max };
+}
+
+export function snap(value: number, range: SliderRange): number {
+  const s = Math.round(value / SLIDER_STEP) * SLIDER_STEP;
+  return Math.min(range.max, Math.max(range.min, s));
+}
+
+/** Start at "now" if the sun is up; otherwise at the middle of the good-sun window (or of the day). */
+export function defaultMinutes(nowMin: number, range: SliderRange, w: DayWindow | null): number {
+  let v: number;
+  if (nowMin >= range.min && nowMin <= range.max) v = nowMin;
+  else if (w && w.goodStartMin !== null && w.goodEndMin !== null) v = (w.goodStartMin + w.goodEndMin) / 2;
+  else v = (range.min + range.max) / 2;
+  return snap(v, range);
+}
+
+export function hourLabel(hour: number): string {
+  return `${hour % 12 === 0 ? 12 : hour % 12} ${hour < 12 ? "AM" : "PM"}`;
+}
+
+export function formatClock(min: number): string {
+  const h = Math.floor(min / 60) % 24;
+  const m = min % 60;
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+}
+
+export function toHHMM(min: number): string {
+  return `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+}
+
+/** Hourly ticks; labels every 3 h on a long day, 2 h or 1 h on short ones (high latitudes). */
+export function buildMarks(min: number, max: number): { value: number; label?: string }[] {
+  const hours = (max - min) / 60;
+  const step = hours >= 10 ? 3 : hours >= 6 ? 2 : 1;
+  const marks: { value: number; label?: string }[] = [];
+  for (let m = min; m <= max; m += 60) {
+    const h = m / 60;
+    marks.push(h % step === 0 ? { value: m, label: hourLabel(h) } : { value: m });
+  }
+  return marks;
+}
+
+// ---- Skin types -------------------------------------------------------------------
 export const SKIN_TYPES: {
   type: FitzpatrickType;
   roman: string;

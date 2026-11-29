@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
+  Box,
   Button,
   Container,
   Group,
@@ -10,6 +11,7 @@ import {
   SegmentedControl,
   SimpleGrid,
   Skeleton,
+  Slider,
   Stack,
   Text,
   Title,
@@ -17,17 +19,28 @@ import {
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { IconAdjustmentsHorizontal, IconCurrentLocation, IconMapPin } from "@tabler/icons-react";
-import { calculateExposure, CLOTHING_PRESETS } from "@/lib/vitd";
+import { calculateExposure, CLOTHING_PRESETS, getDayWindow } from "@/lib/vitd";
 import type { FitzpatrickType } from "@/lib/vitd";
 import MoreSettingsModal from "./MoreSettingsModal";
 import type { FineTune } from "./MoreSettingsModal";
 import ResultPanel from "./ResultPanel";
-import { CLOTHING_OPTIONS, SKIN_TYPES, TARGETS, TIME_SLOTS, nearestSlot } from "./ui-config";
+import {
+  CLOTHING_OPTIONS,
+  SKIN_TYPES,
+  SLIDER_STEP,
+  TARGETS,
+  buildMarks,
+  defaultMinutes,
+  formatClock,
+  sliderRange,
+  snap,
+  toHHMM,
+} from "./ui-config";
 import type { ClothingKey } from "./ui-config";
 
 // ---- Client-only "now" without effects/hydration issues ----------------------------
 // Server snapshot is null (skeleton). On the client we read the device date, time zone
-// and hour once. The value is a primitive string so getSnapshot stays stable.
+// and current minute-of-day once. The value is a primitive string so getSnapshot is stable.
 function subscribeNoop() {
   return () => {};
 }
@@ -35,7 +48,7 @@ function getEnvSnapshot(): string | null {
   const d = new Date();
   const date = d.toLocaleDateString("en-CA"); // YYYY-MM-DD in the device time zone
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-  return `${date}|${tz}|${d.getHours()}`;
+  return `${date}|${tz}|${d.getHours() * 60 + d.getMinutes()}`;
 }
 function getServerEnvSnapshot(): string | null {
   return null;
@@ -51,7 +64,7 @@ export default function VitaminDCalculator() {
   );
 
   // Inputs
-  const [slotOverride, setSlotOverride] = useState<string | null>(null);
+  const [minutesOverride, setMinutesOverride] = useState<number | null>(null);
   const [skinType, setSkinType] = useState<FitzpatrickType>(3);
   const [clothing, setClothing] = useState<ClothingKey>("shortsTee");
   const [targetIU, setTargetIU] = useState<number>(1000);
@@ -105,14 +118,31 @@ export default function VitaminDCalculator() {
   };
 
   // ---- Derived values -----------------------------------------------------------
-  const [date = "", timeZone = "UTC", hourStr = "12"] = env ? env.split("|") : [];
-  const slot = slotOverride ?? (env ? nearestSlot(Number(hourStr)) : "12:00");
+  const [date = "", timeZone = "UTC", nowStr = "720"] = env ? env.split("|") : [];
+  const nowMin = Number(nowStr);
 
   const manualCoords =
     typeof latInput === "number" && typeof lonInput === "number"
       ? { lat: latInput, lon: lonInput }
       : null;
   const coords = showManual ? manualCoords : geo;
+  const lat = coords?.lat;
+  const lon = coords?.lon;
+  const altitudeM = fine.altitudeM ?? 0;
+
+  // Sunrise/sunset + best window for today at this location (≈1 ms; recomputed only
+  // when the day, place or altitude changes — not on every slider move).
+  const dayWindow = useMemo(
+    () =>
+      env !== null && lat !== undefined && lon !== undefined
+        ? getDayWindow({ date, timeZone, latitude: lat, longitude: lon, altitudeM })
+        : null,
+    [env, date, timeZone, lat, lon, altitudeM],
+  );
+
+  const range = sliderRange(dayWindow);
+  const minutes = snap(minutesOverride ?? defaultMinutes(nowMin, range, dayWindow), range);
+  const polarNight = dayWindow?.polar === "night";
 
   const result =
     env && coords
@@ -121,7 +151,7 @@ export default function VitaminDCalculator() {
           longitude: coords.lon,
           timeZone,
           date,
-          localTime: slot,
+          localTime: polarNight ? "12:00" : toHHMM(minutes),
           skinType,
           bodyAreaFraction: CLOTHING_PRESETS[clothing],
           targetIU,
@@ -153,13 +183,46 @@ export default function VitaminDCalculator() {
               <Text fw={600} size="sm">
                 Time of day
               </Text>
-              <SegmentedControl
-                fullWidth
-                size="xs"
-                data={TIME_SLOTS.map(({ value, label }) => ({ value, label }))}
-                value={slot}
-                onChange={setSlotOverride}
-              />
+
+              {polarNight ? (
+                <Text size="sm" c="dimmed">
+                  The sun does not rise today at this location, so there is no vitamin D from
+                  sunlight.
+                </Text>
+              ) : (
+                <Box px="md" pt="lg" pb="xl">
+                  <Slider
+                    min={range.min}
+                    max={range.max}
+                    step={SLIDER_STEP}
+                    value={minutes}
+                    onChange={setMinutesOverride}
+                    marks={buildMarks(range.min, range.max)}
+                    label={(v) => formatClock(v)}
+                    labelAlwaysOn
+                    color="orange"
+                  />
+                </Box>
+              )}
+
+              {dayWindow && !polarNight && (
+                <Stack gap={2}>
+                  <Text size="xs" c="dimmed">
+                    {dayWindow.polar === "day"
+                      ? "The sun stays up all day here."
+                      : `Sunrise ${formatClock(dayWindow.sunriseMin ?? 0)} · Sunset ${formatClock(
+                          dayWindow.sunsetMin ?? 0,
+                        )}`}
+                  </Text>
+                  <Text size="xs" c="dimmed">
+                    {dayWindow.goodStartMin !== null && dayWindow.goodEndMin !== null
+                      ? `Best sun for vitamin D today: ${formatClock(
+                          dayWindow.goodStartMin,
+                        )} to ${formatClock(dayWindow.goodEndMin)}`
+                      : "The sun never gets high enough for vitamin D today at this location."}
+                  </Text>
+                </Stack>
+              )}
               <Text size="xs" c="dimmed">
                 Your local time, today. Starts exposure at that time.
               </Text>
@@ -195,6 +258,12 @@ export default function VitaminDCalculator() {
               {selectedSkin && (
                 <Text size="xs" c="dimmed">
                   Type {selectedSkin.roman}: {selectedSkin.blurb}
+                </Text>
+              )}
+              {selectedSkin && selectedSkin.type >= 4 && (
+                <Text size="xs" c="dimmed">
+                  Darker skin may need much longer than shown: some reviews report several times
+                  more UVB than for fair skin.
                 </Text>
               )}
             </Stack>

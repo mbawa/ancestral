@@ -1,7 +1,9 @@
 // Dependency-free regression checks (no test framework needed).
-// Covers: time-zone/DST conversion, solar geometry, and model behaviour.
+// Covers: time-zone/DST conversion, solar geometry, model behaviour, day window.
+// NOTE: the "pinned scenarios" section freezes CURRENT engine outputs (±1 minute) to
+// catch accidental changes. It is a regression guard, NOT scientific validation.
 import assert from "node:assert/strict";
-import { calculateExposure } from "./index";
+import { calculateExposure, getDayWindow } from "./index";
 import type { ExposureInput, ExposureResult } from "./index";
 import { cosSolarZenith, localClockToUtc, solarZenithDeg } from "./01-solar";
 
@@ -19,6 +21,10 @@ function check(name: string, fn: () => void) {
 
 const iso = (date: string, time: string, tz: string) =>
   localClockToUtc(date, time, tz).toISOString();
+const num = (x: number | null): number => {
+  assert.notEqual(x, null);
+  return x as number;
+};
 
 // ---- Time zones and DST ------------------------------------------------------
 check("Lagos (UTC+1, no DST)", () =>
@@ -102,16 +108,91 @@ check("sunQuality: none before sunrise (Abuja 06:30)", () => {
   assert.equal(r.sunQuality, "none");
   assert.equal(r.status, "no_uvb");
 });
+const london: ExposureInput = {
+  ...base,
+  latitude: 51.5,
+  longitude: -0.12,
+  timeZone: "Europe/London",
+  date: "2026-12-21",
+};
 check("sunQuality: low at London midwinter noon", () => {
-  const r = calculateExposure({
-    ...base,
-    latitude: 51.5,
-    longitude: -0.12,
-    timeZone: "Europe/London",
-    date: "2026-12-21",
-  });
+  const r = calculateExposure(london);
   assert.equal(r.sunQuality, "low");
   assert.ok(r.startSnapshot.solarElevationDeg < 20);
+});
+
+// ---- Sunrise boundary (design decision) -----------------------------------------
+// A start time BEFORE usable UV returns no_uvb; we deliberately do NOT count forward
+// through the dark period (it would produce impractical "start at dawn" numbers).
+check("Sunrise boundary: 06:30 = no_uvb, 07:30 = low sun but not no_uvb", () => {
+  assert.equal(calculateExposure({ ...base, localTime: "06:30" }).status, "no_uvb");
+  const later = calculateExposure({ ...base, localTime: "07:30" });
+  assert.notEqual(later.status, "no_uvb");
+  assert.equal(later.sunQuality, "low");
+});
+
+// ---- Pinned scenarios (regression only; ±1 minute on the displayed value) --------
+const june: ExposureInput = { ...base, date: "2026-06-21" };
+function pinned(name: string, input: ExposureInput, expected: number) {
+  check(`Pinned: ${name} ≈ ${expected} min`, () => {
+    const r = calculateExposure(input);
+    assert.equal(r.status, "ok");
+    const d = r.minutesToTargetDisplay as number;
+    assert.ok(Math.abs(d - expected) <= 1, `displayed ${d}`);
+  });
+}
+pinned("Abuja 21 Jun noon, Type III", june, 4);
+pinned("Abuja 21 Jun 9 AM", { ...june, localTime: "09:00" }, 12);
+pinned("Abuja 21 Jun 3 PM", { ...june, localTime: "15:00" }, 7);
+pinned("Abuja 21 Dec noon", { ...base, date: "2026-12-21" }, 6);
+pinned("Abuja overcast noon", { ...june, cloudCover: "overcast" }, 12);
+pinned("Abuja Type VI noon", { ...june, skinType: 6 }, 5);
+pinned("Abuja age 50, BMI 32", { ...june, age: 50, weightKg: 98, heightCm: 175 }, 7);
+pinned(
+  "Equator 20 Mar noon",
+  { ...base, latitude: 0, longitude: 0, timeZone: "UTC", date: "2026-03-20" },
+  4,
+);
+check("Pinned: Abuja 21 Jun face & hands = unsafe", () =>
+  assert.equal(calculateExposure({ ...june, bodyAreaFraction: 0.1 }).status, "unsafe"));
+check("Pinned: London 21 Dec noon = insufficient", () =>
+  assert.equal(calculateExposure(london).status, "insufficient"));
+
+// ---- Day window ------------------------------------------------------------------
+const abujaDay = getDayWindow({
+  date: "2026-11-29",
+  timeZone: "Africa/Lagos",
+  latitude: 9.0765,
+  longitude: 7.3986,
+});
+check("Day window: Abuja 29 Nov sunrise ≈ 6:30 and sunset ≈ 18:08", () => {
+  const sr = num(abujaDay.sunriseMin);
+  const ss = num(abujaDay.sunsetMin);
+  assert.ok(sr >= 370 && sr <= 410, `sunrise ${sr}`);
+  assert.ok(ss >= 1070 && ss <= 1110, `sunset ${ss}`);
+  assert.equal(abujaDay.polar, "none");
+});
+check("Day window: Abuja good-sun window ≈ 9:06–15:32", () => {
+  const s = num(abujaDay.goodStartMin);
+  const e = num(abujaDay.goodEndMin);
+  assert.ok(s >= 526 && s <= 566, `start ${s}`);
+  assert.ok(e >= 912 && e <= 952, `end ${e}`);
+});
+check("Day window: London midwinter has daylight but no good-sun window", () => {
+  const w = getDayWindow({
+    date: "2026-12-21",
+    timeZone: "Europe/London",
+    latitude: 51.5,
+    longitude: -0.12,
+  });
+  assert.equal(w.polar, "none");
+  assert.equal(w.goodStartMin, null);
+  assert.ok(num(w.sunriseMin) > 420 && num(w.sunriseMin) < 540);
+});
+check("Day window: Tromsø polar night (21 Dec) and midnight sun (21 Jun)", () => {
+  const args = { timeZone: "Europe/Oslo", latitude: 69.65, longitude: 18.96 };
+  assert.equal(getDayWindow({ ...args, date: "2026-12-21" }).polar, "night");
+  assert.equal(getDayWindow({ ...args, date: "2026-06-21" }).polar, "day");
 });
 
 console.log(`\n${passed} checks passed${process.exitCode ? " — SOME FAILED" : ""}`);

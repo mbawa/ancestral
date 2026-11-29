@@ -1,4 +1,5 @@
 export { calculateExposure } from "./09-solver";
+export { getDayWindow } from "./10-day-window";
 export { cloudCoverPercentToCategory } from "./02-uv-index";
 export {
   CLOTHING_PRESETS,
@@ -17,3 +18,4 @@ export type {
   CloudCover,
   AssumptionNote,
 } from "./types";
+export type { DayWindow, PolarState } from "./10-day-window";
