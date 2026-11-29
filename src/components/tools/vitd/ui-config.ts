@@ -4,7 +4,9 @@ import type { DayWindow, FitzpatrickType } from "@/lib/vitd";
 // ---- Time slider helpers ------------------------------------------------------------
 // Slider value = local clock minutes since midnight. Range = sunrise→sunset rounded
 // OUT to whole hours (see getDayWindow). Max is capped at 23:45 so "HH:MM" stays valid.
-export const SLIDER_STEP = 15;
+// Step: 5 minutes (≈2 px per step on a phone). Step size does not affect performance —
+// the engine runs once per pointer event — but 1 minute would be too fine for touch.
+export const SLIDER_STEP = 5;
 export const DEFAULT_RANGE = { min: 360, max: 1080 }; // 6 AM–6 PM until location is known
 
 export interface SliderRange {

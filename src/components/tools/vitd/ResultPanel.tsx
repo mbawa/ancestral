@@ -12,8 +12,16 @@ interface View {
   line1: string;
   line2: string;
   badge: string;
-  rough?: string;
+  /** Optional caption that replaces the default one under the panel. */
+  caption?: string;
 }
+
+// Above this, a "rough" low-sun number is more misleading than useful.
+const PRACTICAL_MAX_MIN = 60;
+
+const DEFAULT_CAPTION = "Modelled estimate for the time you selected.";
+const PLATEAU_CAPTION =
+  "More than about 35% bare skin adds no extra vitamin D in this model. It only raises burn risk.";
 
 const fmt = (n: number) => n.toLocaleString("en-US");
 
@@ -40,16 +48,20 @@ function buildView(result: ExposureResult | null): View {
   }
 
   if (result.sunQuality === "low") {
-    const rough =
+    const mins =
       result.status === "ok" && result.minutesToTargetDisplay !== null
-        ? `Rough model value: about ${result.minutesToTargetDisplay} min. This is unreliable and impractical at such a low sun angle.`
-        : undefined;
+        ? result.minutesToTargetDisplay
+        : null;
+    const caption =
+      mins !== null && mins <= PRACTICAL_MAX_MIN
+        ? `Rough model value: about ${mins} min. Unreliable at such a low sun angle.`
+        : "Reaching your target would take over an hour, or not be possible, at this sun angle.";
     return {
       tone: "muted",
       line1: "Sun angle too low",
       line2: `UVB is too weak for vitamin D (sun about ${elevation}° high)`,
       badge: "Better around midday",
-      rough,
+      caption,
     };
   }
 
@@ -92,6 +104,14 @@ export default function ResultPanel({ result }: { result: ExposureResult | null 
   const [showDetails, { toggle }] = useDisclosure(false);
   const view = buildView(result);
 
+  // One caption slot with a fixed two-line height, so nothing below it ever jumps.
+  // Priority: view-specific note → plateau note → neutral default.
+  const caption =
+    view.caption ??
+    (result && view.tone === "good" && result.areaCappedByPlateau
+      ? PLATEAU_CAPTION
+      : DEFAULT_CAPTION);
+
   return (
     <Stack gap="sm">
       <Paper radius="xl" p="xl" style={{ background: BACKGROUNDS[view.tone], color: "white" }}>
@@ -117,18 +137,9 @@ export default function ResultPanel({ result }: { result: ExposureResult | null 
         </Stack>
       </Paper>
 
-      {view.rough && (
-        <Text size="xs" c="dimmed" ta="center">
-          {view.rough}
-        </Text>
-      )}
-
-      {result && view.tone === "good" && result.areaCappedByPlateau && (
-        <Text size="xs" c="dimmed" ta="center">
-          More than about 35% bare skin adds no extra vitamin D in this model. It only raises burn
-          risk.
-        </Text>
-      )}
+      <Text size="xs" c="dimmed" ta="center" mih="3.2em">
+        {caption}
+      </Text>
 
       <Alert
         variant="light"
