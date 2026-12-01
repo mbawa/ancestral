@@ -87,6 +87,21 @@ export function resolveInputs(input: ExposureInput): {
     });
   }
 
+  // --- Sun adaptation ---------------------------------------------------------
+  // DEFAULT: not adapted (ceiling × 1.0). Source for the option: Sheehan et al. 1998/2002.
+  // EFFECT of default: for people with regularly sun-exposed (tanned) skin the real burn
+  // limit is up to ~1.4× LONGER than shown; vitamin D minutes are unchanged. The default
+  // is the CAUTIOUS side for burn risk.
+  const sunAdapted = input.sunAdapted === true;
+  if (!sunAdapted) {
+    assumptions.push({
+      factor: "Sun adaptation",
+      used: "not adapted",
+      effect:
+        "If your skin is regularly sun-exposed (tanned from weeks of sun), your burn limit may be up to about 1.4 times longer than shown. Vitamin D time is unchanged.",
+    });
+  }
+
   const targetIU =
     input.targetIU !== undefined && input.targetIU > 0
       ? input.targetIU
@@ -107,6 +122,7 @@ export function resolveInputs(input: ExposureInput): {
       weightKg: input.weightKg,
       heightCm: input.heightCm,
       altitudeM,
+      sunAdapted,
     },
     assumptions,
   };

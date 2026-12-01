@@ -65,6 +65,33 @@ export function buildMarks(min: number, max: number): { value: number; label?: s
   return marks;
 }
 
+// ---- "Now" in the LOCATION's time zone -----------------------------------------------
+/** Local date ("YYYY-MM-DD") and minutes-since-midnight at the location for an instant. */
+export function localNow(epochMinutes: number, timeZone: string): { date: string; minutes: number } {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).formatToParts(new Date(epochMinutes * 60000));
+  const get = (t: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === t)?.value ?? "0";
+  return {
+    date: `${get("year")}-${get("month")}-${get("day")}`,
+    minutes: (Number(get("hour")) % 24) * 60 + Number(get("minute")),
+  };
+}
+
+// ---- Targets ----------------------------------------------------------------------
+export const TARGETS: number[] = [...TARGET_IU_OPTIONS].sort((a, b) => a - b);
+
+/** Compact labels so six targets fit on a phone: 600, 1k, 2k, 4k, 5k, 10k. */
+export function targetLabel(n: number): string {
+  return n >= 1000 ? `${n / 1000}k` : String(n);
+}
+
 // ---- Skin types -------------------------------------------------------------------
 export const SKIN_TYPES: {
   type: FitzpatrickType;
@@ -90,5 +117,3 @@ export const CLOTHING_OPTIONS: { key: ClothingKey; title: string; percent: numbe
   { key: "shortsTee", title: "Shorts & tee", percent: Math.round(CLOTHING_PRESETS.shortsTee * 100) },
   { key: "swimwear", title: "Swimwear", percent: Math.round(CLOTHING_PRESETS.swimwear * 100) },
 ];
-
-export const TARGETS: number[] = [...TARGET_IU_OPTIONS].sort((a, b) => a - b);

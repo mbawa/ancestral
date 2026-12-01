@@ -11,7 +11,7 @@ export interface ExposureInput {
   // ---- REQUIRED (always visible in the UI) ---------------------------------
   latitude: number; // degrees, north positive
   longitude: number; // degrees, EAST positive
-  timeZone: string; // IANA zone, e.g. "Africa/Lagos"
+  timeZone: string; // IANA zone, e.g. "Africa/Lagos" (UI derives it from the coordinates)
   date: string; // local calendar date at the location, "YYYY-MM-DD"
   localTime: string; // local clock time exposure STARTS, "HH:MM" (24h)
   skinType: FitzpatrickType;
@@ -26,6 +26,8 @@ export interface ExposureInput {
   weightKg?: number;
   heightCm?: number;
   altitudeM?: number;
+  /** Regularly sun-exposed (tanned) skin: raises the burn ceiling ×1.4. Default false. */
+  sunAdapted?: boolean;
 }
 
 export interface ResolvedInputs {
@@ -42,6 +44,7 @@ export interface ResolvedInputs {
   weightKg?: number;
   heightCm?: number;
   altitudeM: number;
+  sunAdapted: boolean;
 }
 
 /** One line telling the user (and us) that a default was used and what it does. */
@@ -79,8 +82,8 @@ export interface ExposureResult {
   /** Same, rounded UP to whole minutes for display. */
   minutesToTargetDisplay: number | null;
   /**
-   * Modelled minutes until 0.5 MED is reached, or null if never within the window.
-   * This is a model ceiling, NOT a recommended exposure time.
+   * Modelled minutes until 0.5 MED (× adaptation factor if set) is reached, or null if
+   * never within the window. This is a model ceiling, NOT a recommended exposure time.
    */
   safeMinutes: number | null;
   /** IU accumulated by the time the loop stopped (target, safety, or sunset). */

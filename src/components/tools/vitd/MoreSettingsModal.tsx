@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Group, Modal, NumberInput, Select, Stack, Text } from "@mantine/core";
+import { Button, Group, Modal, NumberInput, Select, Stack, Switch, Text } from "@mantine/core";
 import type { CloudCover } from "@/lib/vitd";
 
 export interface FineTune {
@@ -9,6 +9,8 @@ export interface FineTune {
   weightKg?: number;
   heightCm?: number;
   altitudeM?: number;
+  /** undefined = not adapted. Only ever set to true. */
+  sunAdapted?: boolean;
 }
 
 interface Props {
@@ -83,6 +85,15 @@ export default function MoreSettingsModal({ opened, onClose, value, onChange }: 
           allowNegative={false}
           value={value.altitudeM ?? ""}
           onChange={(v) => onChange({ ...value, altitudeM: toNum(v) })}
+        />
+
+        <Switch
+          label="My skin is sun-adapted"
+          description="Regularly in the sun for 2+ weeks (tanned). Raises the burn limit about 1.4× (studies report 1.4–2.3×). Vitamin D time is unchanged."
+          checked={value.sunAdapted === true}
+          onChange={(e) =>
+            onChange({ ...value, sunAdapted: e.currentTarget.checked ? true : undefined })
+          }
         />
 
         <Group justify="space-between">

@@ -11,6 +11,8 @@
 // LIMITATION: the search window is capped (MAX_SEARCH_MINUTES) and stops at sunset.
 // UI HINTS: `sunQuality` ("none" | "low" | "good") drives the "sun angle too low"
 // state; `areaCappedByPlateau` drives the "more skin adds no vitamin D" note.
+// DESIGN: a start time BEFORE usable UV returns no_uvb; we deliberately do not count
+// forward through the dark period.
 // =============================================================================
 
 import { resolveInputs } from "./00-inputs";
@@ -51,7 +53,7 @@ export function calculateExposure(raw: ExposureInput): ExposureResult {
   const bmiF = bmiFactor(computeBmi(inputs.weightKg, inputs.heightCm), inputs.age);
   const areaEff = effectiveAreaFraction(inputs.bodyAreaFraction);
   const areaCappedByPlateau = isAreaCappedByPlateau(inputs.bodyAreaFraction);
-  const ceiling = safetyCeilingJPerM2(inputs.skinType);
+  const ceiling = safetyCeilingJPerM2(inputs.skinType, inputs.sunAdapted);
   const cloud = inputs.cloudCover;
 
   if (areaCappedByPlateau) {

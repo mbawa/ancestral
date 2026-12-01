@@ -1,5 +1,6 @@
 // Dependency-free regression checks (no test framework needed).
-// Covers: time-zone/DST conversion, solar geometry, model behaviour, day window.
+// Covers: time-zone/DST conversion, solar geometry, model behaviour, day window,
+// sun adaptation and higher targets.
 // NOTE: the "pinned scenarios" section freezes CURRENT engine outputs (±1 minute) to
 // catch accidental changes. It is a regression guard, NOT scientific validation.
 import assert from "node:assert/strict";
@@ -100,6 +101,32 @@ check("Age 50 adds ~52% (between +40% and +65%)", () => {
 });
 check("Altitude 2000 m shortens the time", () =>
   assert.ok(mins(calculateExposure({ ...base, altitudeM: 2000 })) < mins(noon)));
+
+// ---- Sun adaptation and higher targets ---------------------------------------------
+// Bauchi-area coordinates, solar-noon start (flat sun), Type 1, 40% skin.
+const bauchi: ExposureInput = {
+  latitude: 11.51,
+  longitude: 10.43,
+  timeZone: "Africa/Lagos",
+  date: "2026-11-30",
+  localTime: "12:20",
+  skinType: 1,
+  bodyAreaFraction: 0.4,
+};
+check("Sun-adapted: burn limit ×1.4, minutes to target unchanged", () => {
+  const a = calculateExposure({ ...bauchi, targetIU: 1000 });
+  const b = calculateExposure({ ...bauchi, targetIU: 1000, sunAdapted: true });
+  assert.ok(Math.abs(mins(a) - mins(b)) < 1e-9);
+  const ratio = num(b.safeMinutes) / num(a.safeMinutes);
+  assert.ok(ratio > 1.37 && ratio < 1.43, `ratio ${ratio.toFixed(3)}`);
+});
+check("Higher targets: 5,000 and 10,000 IU are 'unsafe' for Type 1 at Bauchi noon", () => {
+  for (const t of [5000, 10000]) {
+    const r = calculateExposure({ ...bauchi, targetIU: t });
+    assert.equal(r.status, "unsafe");
+    assert.ok(r.iuAtStop > 1000 && r.iuAtStop < 3000, `IU at limit ${r.iuAtStop}`);
+  }
+});
 
 // ---- Sun-angle signal for the UI ------------------------------------------------
 check("sunQuality: good at Abuja noon", () => assert.equal(noon.sunQuality, "good"));

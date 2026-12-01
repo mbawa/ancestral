@@ -19,6 +19,7 @@ import {
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { IconAdjustmentsHorizontal, IconCurrentLocation, IconMapPin } from "@tabler/icons-react";
+import tzlookup from "tz-lookup";
 import { calculateExposure, CLOTHING_PRESETS, getDayWindow } from "@/lib/vitd";
 import type { FitzpatrickType } from "@/lib/vitd";
 import MoreSettingsModal from "./MoreSettingsModal";
@@ -32,32 +33,40 @@ import {
   buildMarks,
   defaultMinutes,
   formatClock,
+  localNow,
   sliderRange,
   snap,
+  targetLabel,
   toHHMM,
 } from "./ui-config";
 import type { ClothingKey } from "./ui-config";
 
 // ---- Client-only "now" without effects/hydration issues ----------------------------
-// Server snapshot is null (skeleton). On the client we read the device date, time zone
-// and current minute-of-day once. The value is a primitive string so getSnapshot is stable.
+// Server snapshot is null (skeleton). On the client we read the current instant once
+// (whole minutes since the epoch). It is converted to the LOCATION's date and time below.
 function subscribeNoop() {
   return () => {};
 }
-function getEnvSnapshot(): string | null {
-  const d = new Date();
-  const date = d.toLocaleDateString("en-CA"); // YYYY-MM-DD in the device time zone
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-  return `${date}|${tz}|${d.getHours() * 60 + d.getMinutes()}`;
+function getEnvSnapshot(): number | null {
+  return Math.floor(Date.now() / 60000);
 }
-function getServerEnvSnapshot(): string | null {
+function getServerEnvSnapshot(): number | null {
   return null;
+}
+
+/** IANA time zone for coordinates (offline lookup). Falls back to UTC on invalid input. */
+function tzFor(lat: number, lon: number): string {
+  try {
+    return tzlookup(lat, lon);
+  } catch {
+    return "UTC";
+  }
 }
 
 type LocStatus = "idle" | "locating" | "denied" | "unsupported" | "error";
 
 export default function VitaminDCalculator() {
-  const env = useSyncExternalStore<string | null>(
+  const env = useSyncExternalStore<number | null>(
     subscribeNoop,
     getEnvSnapshot,
     getServerEnvSnapshot,
@@ -118,9 +127,6 @@ export default function VitaminDCalculator() {
   };
 
   // ---- Derived values -----------------------------------------------------------
-  const [date = "", timeZone = "UTC", nowStr = "720"] = env ? env.split("|") : [];
-  const nowMin = Number(nowStr);
-
   const manualCoords =
     typeof latInput === "number" && typeof lonInput === "number"
       ? { lat: latInput, lon: lonInput }
@@ -130,14 +136,21 @@ export default function VitaminDCalculator() {
   const lon = coords?.lon;
   const altitudeM = fine.altitudeM ?? 0;
 
+  // Time zone, today's date and "now" all come from the COORDINATES, so manual
+  // coordinates for another place behave correctly.
+  const timeZone = coords ? tzFor(coords.lat, coords.lon) : "UTC";
+  const now = env !== null ? localNow(env, timeZone) : { date: "", minutes: 720 };
+  const date = now.date;
+  const nowMin = now.minutes;
+
   // Sunrise/sunset + best window for today at this location (≈1 ms; recomputed only
   // when the day, place or altitude changes — not on every slider move).
   const dayWindow = useMemo(
     () =>
-      env !== null && lat !== undefined && lon !== undefined
+      date !== "" && lat !== undefined && lon !== undefined
         ? getDayWindow({ date, timeZone, latitude: lat, longitude: lon, altitudeM })
         : null,
-    [env, date, timeZone, lat, lon, altitudeM],
+    [date, timeZone, lat, lon, altitudeM],
   );
 
   const range = sliderRange(dayWindow);
@@ -145,7 +158,7 @@ export default function VitaminDCalculator() {
   const polarNight = dayWindow?.polar === "night";
 
   const result =
-    env && coords
+    env !== null && coords
       ? calculateExposure({
           latitude: coords.lat,
           longitude: coords.lon,
@@ -224,7 +237,7 @@ export default function VitaminDCalculator() {
                 </Stack>
               )}
               <Text size="xs" c="dimmed">
-                Your local time, today. Starts exposure at that time.
+                Local time at your location, today. Starts exposure at that time.
               </Text>
             </Stack>
 
@@ -312,14 +325,21 @@ export default function VitaminDCalculator() {
               <SegmentedControl
                 fullWidth
                 size="xs"
-                data={TARGETS.map((n) => ({ value: String(n), label: n.toLocaleString("en-US") }))}
+                data={TARGETS.map((n) => ({ value: String(n), label: targetLabel(n) }))}
                 value={String(targetIU)}
                 onChange={(v) => setTargetIU(Number(v))}
               />
-              {targetIU >= 4000 && (
+              {targetIU === 4000 && (
                 <Text size="xs" c="dimmed">
-                  4,000 IU is the usual daily upper limit for supplements and often needs more sun
-                  than is safe. Check the burn limit.
+                  4,000 IU is the usual daily upper limit for supplements (US Institute of
+                  Medicine). Sun alone rarely reaches it within the burn limit.
+                </Text>
+              )}
+              {targetIU >= 5000 && (
+                <Text size="xs" c="dimmed">
+                  Some vitamin D advocates use 5,000 IU a day (Vitamin D Council), with 10,000 IU as
+                  an upper limit. Sun cannot overdose you, but reaching this takes more UV than the
+                  burn limit usually allows.
                 </Text>
               )}
             </Stack>
@@ -346,6 +366,12 @@ export default function VitaminDCalculator() {
                     Use my location
                   </Button>
                 </Group>
+
+                {coords && (
+                  <Text size="xs" c="dimmed">
+                    Time zone: {timeZone}
+                  </Text>
+                )}
 
                 {locStatus === "denied" && (
                   <Text size="xs" c="red">
@@ -386,7 +412,7 @@ export default function VitaminDCalculator() {
                       />
                     </Group>
                     <Text size="xs" c="dimmed">
-                      Use the place where you are now: times are in your device&apos;s time zone.
+                      Times and dates are local to these coordinates.
                     </Text>
                   </>
                 ) : (

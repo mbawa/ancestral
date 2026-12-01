@@ -16,12 +16,10 @@ interface View {
   caption?: string;
 }
 
-// Above this, a "rough" low-sun number is more misleading than useful.
-const PRACTICAL_MAX_MIN = 60;
-
 const DEFAULT_CAPTION = "Modelled estimate for the time you selected.";
+const LOW_SUN_CAPTION = "Little or no vitamin D can be made at this sun angle.";
 const PLATEAU_CAPTION =
-  "More than about 35% bare skin adds no extra vitamin D in this model. It only raises burn risk.";
+  "More than a third of the body adds no extra vitamin D here (diminishing returns), only more burn risk.";
 
 const fmt = (n: number) => n.toLocaleString("en-US");
 
@@ -48,20 +46,12 @@ function buildView(result: ExposureResult | null): View {
   }
 
   if (result.sunQuality === "low") {
-    const mins =
-      result.status === "ok" && result.minutesToTargetDisplay !== null
-        ? result.minutesToTargetDisplay
-        : null;
-    const caption =
-      mins !== null && mins <= PRACTICAL_MAX_MIN
-        ? `Rough model value: about ${mins} min. Unreliable at such a low sun angle.`
-        : "Reaching your target would take over an hour, or not be possible, at this sun angle.";
     return {
       tone: "muted",
       line1: "Sun angle too low",
       line2: `UVB is too weak for vitamin D (sun about ${elevation}° high)`,
       badge: "Better around midday",
-      caption,
+      caption: LOW_SUN_CAPTION,
     };
   }
 
@@ -148,8 +138,10 @@ export default function ResultPanel({ result }: { result: ExposureResult | null 
         title="Sun safety"
       >
         <Text size="xs">
-          This is a modelled estimate, not medical advice. The burn limit is a ceiling, not a goal:
-          stop at your target time. UV below the burn threshold can still damage skin.
+          A modelled estimate, not medical advice. The burn limit protects your skin, not your
+          vitamin D level: sun cannot overdose you, because extra UV converts vitamin D into
+          inactive forms. Redness shows up hours later (it peaks at 24–48 hours), so you cannot
+          judge it while you are outside. Stop at your target time.
         </Text>
       </Alert>
 
