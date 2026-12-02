@@ -25,6 +25,7 @@ import type { FitzpatrickType } from "@/lib/vitd";
 import MoreSettingsModal from "./MoreSettingsModal";
 import type { FineTune } from "./MoreSettingsModal";
 import ResultPanel from "./ResultPanel";
+import SunScene from "./scene/SunScene";
 import {
   CLOTHING_OPTIONS,
   SKIN_TYPES,
@@ -196,6 +197,17 @@ export default function VitaminDCalculator() {
               <Text fw={600} size="sm">
                 Time of day
               </Text>
+
+              {coords && date !== "" && (
+                <SunScene
+                  date={date}
+                  timeZone={timeZone}
+                  latitude={coords.lat}
+                  longitude={coords.lon}
+                  minutes={polarNight ? 720 : minutes}
+                  cloudCover={fine.cloudCover}
+                />
+              )}
 
               {polarNight ? (
                 <Text size="sm" c="dimmed">

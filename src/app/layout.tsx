@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import '@mantine/core/styles.css';
-import { ColorSchemeScript, MantineProvider, mantineHtmlProps } from '@mantine/core';
+import { ColorSchemeScript, DirectionProvider, MantineProvider, mantineHtmlProps } from '@mantine/core';
 import { Notifications } from "@mantine/notifications";
 
 
@@ -16,10 +16,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <ColorSchemeScript />
       </head>
       <body>
-        <MantineProvider>
-          <Notifications />
-          {children}
-        </MantineProvider>
+        <DirectionProvider>
+          <MantineProvider>
+            <Notifications />
+            {children}
+          </MantineProvider>
+        </DirectionProvider>
       </body>
     </html>
   );
