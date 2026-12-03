@@ -1,9 +1,9 @@
 "use client";
 
 import "./sun-scene.css";
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { useDirection } from "@mantine/core";
-import { buildDayFrame, frameAt, horizonYFraction } from "@/lib/sun-scene";
+import { VIEW, buildDayFrame, frameAt, horizonYFraction } from "@/lib/sun-scene";
 import type { BiomeId, CloudKey } from "@/lib/sun-scene";
 import { ART } from "./art";
 
@@ -17,14 +17,14 @@ export interface SunSceneProps {
   minutes: number;
   cloudCover?: CloudKey;
   biome?: BiomeId;
+  /** Foreground content laid over the scene (the result text). Stays real, selectable DOM. */
+  children?: ReactNode;
 }
 
-const ART_HEIGHT = 80; // viewBox height of the art (width 100, aspect 0.8)
-
 /**
- * Decorative sun/sky/landscape scene driven by the calculator's own date, place and
- * slider minutes. Slow inputs rebuild a DayFrame; every slider move only writes CSS
- * variables in a layout effect. The artwork is static and never re-renders.
+ * Sun/sky/landscape scene driven by the calculator's own date, place and slider minutes.
+ * Slow inputs rebuild a DayFrame; every slider move only writes CSS variables in a layout
+ * effect. The artwork is static and never re-renders. `children` are drawn on top.
  */
 export default function SunScene({
   date,
@@ -34,6 +34,7 @@ export default function SunScene({
   minutes,
   cloudCover = "clear",
   biome = "temperateMeadow",
+  children,
 }: SunSceneProps) {
   const { dir } = useDirection();
   const isRtl = dir === "rtl";
@@ -52,17 +53,19 @@ export default function SunScene({
   }, [day, minutes, cloudCover]);
 
   const Art = ART[biome];
+  const artHeight = VIEW.aspect * 100;
 
   return (
-    <div ref={ref} className="ss-scene" aria-hidden="true">
-      <div className="ss-layer ss-sky" />
-      <div className="ss-layer">
+    <div ref={ref} className="ss-scene" style={{ aspectRatio: `1 / ${VIEW.aspect}` }}>
+      <div className="ss-layer ss-sky" aria-hidden="true" />
+      <div className="ss-layer" aria-hidden="true">
         <div className="ss-rays" />
         <div className="ss-glow" />
         <div className="ss-disc" />
       </div>
-      <Art horizonY={horizonYFraction() * ART_HEIGHT} />
-      <div className="ss-layer ss-overlay" />
+      <Art horizonY={horizonYFraction() * artHeight} height={artHeight} />
+      <div className="ss-layer ss-overlay" aria-hidden="true" />
+      {children}
     </div>
   );
 }
