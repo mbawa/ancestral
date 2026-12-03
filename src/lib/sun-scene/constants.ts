@@ -3,12 +3,13 @@
 // =============================================================================
 
 /**
- * Virtual camera (decision: shape "B").
- * hfovDeg: horizontal field of view. pitchDeg: camera tilted UP by this much, so the
- * horizon sits ≈ 77% down the canvas. aspect: canvas height / width (5:4 → 0.8).
- * The canvas top is ≈ 62° elevation on the centre line.
+ * Virtual camera.
+ * hfovDeg: horizontal field of view. pitchDeg: camera tilted UP by this much.
+ * aspect: canvas height / width. 1 = square: the horizon sits ≈ 71% down, which leaves a
+ * ground strip (≈ 29%) exactly the height of the result text laid over it, and the top of
+ * the canvas is ≈ 80° elevation on the centre line.
  */
-export const VIEW = { hfovDeg: 110, pitchDeg: 25, aspect: 0.8 } as const;
+export const VIEW = { hfovDeg: 110, pitchDeg: 25, aspect: 1 } as const;
 
 /** Disc counts as visible while its centre is inside the canvas grown by this margin. */
 export const DISC_VISIBLE_MARGIN = 0.04;

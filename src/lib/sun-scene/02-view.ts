@@ -70,9 +70,11 @@ export function horizonYFraction(): number {
 
 export function placeSun(elevationDeg: number, azimuthDeg: number, headingDeg: number, mirror: boolean): Placement {
   const r = project(elevationDeg, azimuthDeg, headingDeg);
-  // Straighten the horizon: stereographic curves it upward toward the sides.
+  // Straighten the horizon: stereographic curves it upward toward the sides. The correction
+  // fades with elevation (× cos el) because near the zenith the azimuth is meaningless and
+  // must not push the sun sideways-and-down into the canvas.
   const correction = horizonYFraction() - project(0, azimuthDeg, headingDeg).y;
-  const y = r.y + Math.max(-0.5, Math.min(0.5, correction));
+  const y = r.y + Math.cos(elevationDeg * DEG) * Math.max(-0.5, Math.min(0.5, correction));
   const x = mirror ? 1 - r.x : r.x;
   const inside =
     x >= -DISC_VISIBLE_MARGIN && x <= 1 + DISC_VISIBLE_MARGIN && y >= -DISC_VISIBLE_MARGIN && y <= 1 + DISC_VISIBLE_MARGIN;

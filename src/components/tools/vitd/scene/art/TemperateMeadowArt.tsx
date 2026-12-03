@@ -2,10 +2,10 @@ import { memo, type CSSProperties } from "react";
 
 // Static artwork: never re-renders. All colours are CSS variables written by the engine
 // (--ss-<role>), shadows are the same shapes skewed by one engine-driven matrix.
-// viewBox is 100 × 80 (aspect 0.8). `horizonY` (units) comes from the engine's projection.
+// viewBox is 100 wide × `height` tall (height = 100 × VIEW.aspect). `horizonY` (units) comes
+// from the engine's projection, so the art and the sun always agree on where the horizon is.
 
 const W = 100;
-const H = 80;
 
 // Deterministic PRNG so server and client render identical artwork.
 function rng(seed: number) {
@@ -18,14 +18,14 @@ function rng(seed: number) {
   };
 }
 
-function ridge(baseY: number, amp: number, waves: [number, number, number][], step = 2): string {
-  let d = `M0,${H} L0,${baseY}`;
+function ridge(h: number, baseY: number, amp: number, waves: [number, number, number][], step = 2): string {
+  let d = `M0,${h} L0,${baseY}`;
   for (let x = 0; x <= W + 0.001; x += step) {
     let v = 0;
     for (const [f, ph, w] of waves) v += w * Math.sin(x * f + ph);
     d += ` L${x},${(baseY - amp * (0.5 + 0.5 * v)).toFixed(2)}`;
   }
-  return d + ` L${W},${H} Z`;
+  return d + ` L${W},${h} Z`;
 }
 
 const fill = (role: string): CSSProperties => ({ fill: `var(--ss-${role})` });
@@ -37,10 +37,10 @@ interface Plant {
   s: number;
 }
 
-function makePlants(horizonY: number): Plant[] {
+function makePlants(horizonY: number, h: number): Plant[] {
   const r = rng(7);
   const plants: Plant[] = [];
-  const span = H - horizonY;
+  const span = h - horizonY;
   const make = (kind: Plant["kind"], count: number) => {
     for (let i = 0; i < count; i++) {
       const y = horizonY + 3 + r() * (span - 4);
@@ -48,9 +48,9 @@ function makePlants(horizonY: number): Plant[] {
       plants.push({ kind, x: 2 + r() * 96, y, s });
     }
   };
-  make("tuft", 30);
-  make("flowerA", 10);
-  make("flowerB", 10);
+  make("tuft", 40);
+  make("flowerA", 12);
+  make("flowerB", 12);
   return plants.sort((a, b) => a.y - b.y);
 }
 
@@ -111,15 +111,15 @@ const SHADOW_STYLE = {
 // x' = x + c·y, y' = d·y, i.e. the shadow tip is offset (dx, dy)·h from the base.
 const SKEW: CSSProperties = { transform: "matrix(1, 0, var(--ss-sh-c), var(--ss-sh-d), 0, 0)" };
 
-function TemperateMeadowArt({ horizonY }: { horizonY: number }) {
-  const plants = makePlants(horizonY);
-  const farHills = ridge(horizonY + 0.5, 6, [[0.07, 0.4, 0.6], [0.19, 2.1, 0.4]]);
-  const midHills = ridge(horizonY + 3.5, 4, [[0.11, 1.7, 0.55], [0.27, 0.3, 0.45]], 2);
-  const meadow = ridge(horizonY + 6.5, 2.2, [[0.16, 0.9, 0.6], [0.41, 2.4, 0.4]], 2);
+function TemperateMeadowArt({ horizonY, height }: { horizonY: number; height: number }) {
+  const plants = makePlants(horizonY, height);
+  const farHills = ridge(height, horizonY + 0.5, 6, [[0.07, 0.4, 0.6], [0.19, 2.1, 0.4]]);
+  const midHills = ridge(height, horizonY + 3.5, 4, [[0.11, 1.7, 0.55], [0.27, 0.3, 0.45]], 2);
+  const meadow = ridge(height, horizonY + 7, 2.4, [[0.16, 0.9, 0.6], [0.41, 2.4, 0.4]], 2);
   const hrefOf = (p: Plant) => `#ss-${p.kind === "tuft" ? "tuft" : p.kind}`;
 
   return (
-    <svg className="ss-art" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
+    <svg className="ss-art" viewBox={`0 0 ${W} ${height}`} preserveAspectRatio="none" aria-hidden="true">
       <defs>
         <Tuft />
         <Flower id="ss-flowerA" role="flowerA" />
@@ -129,7 +129,7 @@ function TemperateMeadowArt({ horizonY }: { horizonY: number }) {
       <path d={farHills} style={fill("farHill")} />
       <path d={midHills} style={fill("midHill")} />
       <path d={meadow} style={fill("groundFar")} />
-      <rect x="0" y={horizonY + 9} width={W} height={H - horizonY - 9} style={fill("ground")} />
+      <rect x="0" y={horizonY + 11} width={W} height={height - horizonY - 11} style={fill("ground")} />
 
       {/* Shadows first (one group = one opacity, no double-darkening where they overlap). */}
       <g style={SHADOW_STYLE}>

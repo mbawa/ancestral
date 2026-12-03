@@ -1,13 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import {
   Box,
   Button,
   Container,
   Group,
-  NumberInput,
-  Paper,
   SegmentedControl,
   SimpleGrid,
   Skeleton,
@@ -18,14 +16,17 @@ import {
   UnstyledButton,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { IconAdjustmentsHorizontal, IconCurrentLocation, IconMapPin } from "@tabler/icons-react";
+import { IconAdjustmentsHorizontal, IconSun, IconSunrise, IconSunset2 } from "@tabler/icons-react";
 import tzlookup from "tz-lookup";
 import { calculateExposure, CLOTHING_PRESETS, getDayWindow } from "@/lib/vitd";
 import type { FitzpatrickType } from "@/lib/vitd";
 import MoreSettingsModal from "./MoreSettingsModal";
 import type { FineTune } from "./MoreSettingsModal";
-import ResultPanel from "./ResultPanel";
+import LocationChip from "./LocationChip";
+import type { LocStatus } from "./LocationChip";
+import { ResultNotes, ResultOverlay } from "./ResultPanel";
 import SunScene from "./scene/SunScene";
+import { VIEW } from "@/lib/sun-scene";
 import {
   CLOTHING_OPTIONS,
   SKIN_TYPES,
@@ -64,7 +65,10 @@ function tzFor(lat: number, lon: number): string {
   }
 }
 
-type LocStatus = "idle" | "locating" | "denied" | "unsupported" | "error";
+// Decorative placeholder place for the scene until a real location is known.
+const DEMO_LATITUDE = 15;
+const DEMO_LONGITUDE = 0;
+const DEMO_MINUTES = 600;
 
 export default function VitaminDCalculator() {
   const env = useSyncExternalStore<number | null>(
@@ -85,13 +89,13 @@ export default function VitaminDCalculator() {
   const [geo, setGeo] = useState<{ lat: number; lon: number } | null>(null);
   const [locStatus, setLocStatus] = useState<LocStatus>("idle");
   const [showManual, setShowManual] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
   const [latInput, setLatInput] = useState<number | string>("");
   const [lonInput, setLonInput] = useState<number | string>("");
 
   const locate = useCallback(() => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
       setLocStatus("unsupported");
-      setShowManual(true);
       return;
     }
     setLocStatus("locating");
@@ -99,11 +103,11 @@ export default function VitaminDCalculator() {
       (pos) => {
         setGeo({ lat: pos.coords.latitude, lon: pos.coords.longitude });
         setShowManual(false);
+        setManualOpen(false);
         setLocStatus("idle");
       },
       (err) => {
         setLocStatus(err.code === err.PERMISSION_DENIED ? "denied" : "error");
-        setShowManual(true);
       },
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 },
     );
@@ -119,12 +123,16 @@ export default function VitaminDCalculator() {
       .catch(() => {});
   }, [locate]);
 
-  const openManual = () => {
-    if (geo) {
-      setLatInput(geo.lat);
-      setLonInput(geo.lon);
+  const handleManualOpenChange = (open: boolean) => {
+    if (open && !showManual) {
+      // Entering manual mode: start from the detected position so nothing disappears.
+      if (geo) {
+        setLatInput(geo.lat);
+        setLonInput(geo.lon);
+      }
+      setShowManual(true);
     }
-    setShowManual(true);
+    setManualOpen(open);
   };
 
   // ---- Derived values -----------------------------------------------------------
@@ -146,13 +154,10 @@ export default function VitaminDCalculator() {
 
   // Sunrise/sunset + best window for today at this location (≈1 ms; recomputed only
   // when the day, place or altitude changes — not on every slider move).
-  const dayWindow = useMemo(
-    () =>
-      date !== "" && lat !== undefined && lon !== undefined
-        ? getDayWindow({ date, timeZone, latitude: lat, longitude: lon, altitudeM })
-        : null,
-    [date, timeZone, lat, lon, altitudeM],
-  );
+  const dayWindow =
+    date !== "" && lat !== undefined && lon !== undefined
+      ? getDayWindow({ date, timeZone, latitude: lat, longitude: lon, altitudeM })
+      : null;
 
   const range = sliderRange(dayWindow);
   const minutes = snap(minutesOverride ?? defaultMinutes(nowMin, range, dayWindow), range);
@@ -187,27 +192,26 @@ export default function VitaminDCalculator() {
         </Stack>
 
         {env === null ? (
-          <Skeleton height={520} radius="xl" />
+          <Skeleton style={{ aspectRatio: `1 / ${VIEW.aspect}` }} radius="xl" />
         ) : (
           <>
-            <ResultPanel result={result} />
+            {/* Hero: the sun scene with the result laid over it */}
+            <SunScene
+              date={date}
+              timeZone={timeZone}
+              latitude={coords ? coords.lat : DEMO_LATITUDE}
+              longitude={coords ? coords.lon : DEMO_LONGITUDE}
+              minutes={coords ? (polarNight ? 720 : minutes) : DEMO_MINUTES}
+              cloudCover={fine.cloudCover}
+            >
+              <ResultOverlay result={result} startLabel={formatClock(minutes)} />
+            </SunScene>
 
             {/* Time of day */}
             <Stack gap={6}>
               <Text fw={600} size="sm">
                 Time of day
               </Text>
-
-              {coords && date !== "" && (
-                <SunScene
-                  date={date}
-                  timeZone={timeZone}
-                  latitude={coords.lat}
-                  longitude={coords.lon}
-                  minutes={polarNight ? 720 : minutes}
-                  cloudCover={fine.cloudCover}
-                />
-              )}
 
               {polarNight ? (
                 <Text size="sm" c="dimmed">
@@ -225,39 +229,80 @@ export default function VitaminDCalculator() {
                     marks={buildMarks(range.min, range.max)}
                     label={(v) => formatClock(v)}
                     labelAlwaysOn
+                    thumbLabel="Time of day"
                     color="orange"
                   />
                 </Box>
               )}
 
-              {dayWindow && !polarNight && (
-                <Stack gap={2}>
-                  <Text size="xs" c="dimmed">
-                    {dayWindow.polar === "day"
-                      ? "The sun stays up all day here."
-                      : `Sunrise ${formatClock(dayWindow.sunriseMin ?? 0)} · Sunset ${formatClock(
-                          dayWindow.sunsetMin ?? 0,
-                        )}`}
-                  </Text>
-                  <Text size="xs" c="dimmed">
-                    {dayWindow.goodStartMin !== null && dayWindow.goodEndMin !== null
-                      ? `Best sun for vitamin D today: ${formatClock(
-                          dayWindow.goodStartMin,
-                        )} to ${formatClock(dayWindow.goodEndMin)}`
-                      : "The sun never gets high enough for vitamin D today at this location."}
-                  </Text>
+              <SimpleGrid cols={2} spacing="xs" style={{ alignItems: "stretch" }}>
+                <Stack gap={4} justify="center">
+                  {dayWindow && !polarNight ? (
+                    <>
+                      <Group gap={6} wrap="nowrap">
+                        {dayWindow.polar === "day" ? (
+                          <>
+                            <IconSun size={14} style={{ flexShrink: 0 }} />
+                            <Text size="xs">Sun up all day</Text>
+                          </>
+                        ) : (
+                          <>
+                            <IconSunrise size={14} style={{ flexShrink: 0 }} />
+                            <Text size="xs">{formatClock(dayWindow.sunriseMin ?? 0)}</Text>
+                            <IconSunset2 size={14} style={{ flexShrink: 0 }} />
+                            <Text size="xs">{formatClock(dayWindow.sunsetMin ?? 0)}</Text>
+                          </>
+                        )}
+                      </Group>
+                      <Text size="xs" c="dimmed">
+                        {dayWindow.goodStartMin !== null && dayWindow.goodEndMin !== null
+                          ? `Best sun: ${formatClock(dayWindow.goodStartMin)} – ${formatClock(
+                              dayWindow.goodEndMin,
+                            )}`
+                          : "No usable vitamin D sun today"}
+                      </Text>
+                    </>
+                  ) : (
+                    <Text size="xs" c="dimmed">
+                      {polarNight ? "No sunrise today" : "Sun times appear once your location is set"}
+                    </Text>
+                  )}
                 </Stack>
-              )}
-              <Text size="xs" c="dimmed">
-                Local time at your location, today. Starts exposure at that time.
-              </Text>
+
+                <LocationChip
+                  coords={coords ?? null}
+                  timeZone={timeZone}
+                  status={locStatus}
+                  onLocate={locate}
+                  manualOpen={manualOpen}
+                  onManualOpenChange={handleManualOpenChange}
+                  latInput={latInput}
+                  lonInput={lonInput}
+                  onLatChange={setLatInput}
+                  onLonChange={setLonInput}
+                />
+              </SimpleGrid>
             </Stack>
+
+            <ResultNotes result={result} />
 
             {/* Skin type */}
             <Stack gap={8}>
-              <Text fw={600} size="sm">
-                Skin type
-              </Text>
+              <Group gap={6} wrap="nowrap" align="baseline">
+                <Text fw={600} size="sm" style={{ whiteSpace: "nowrap" }}>
+                  Skin type
+                </Text>
+                {selectedSkin && (
+                  <Text
+                    size="xs"
+                    c="dimmed"
+                    truncate
+                    title={`Type ${selectedSkin.roman}: ${selectedSkin.blurb}`}
+                  >
+                    Type {selectedSkin.roman}: {selectedSkin.blurb}
+                  </Text>
+                )}
+              </Group>
               <Group justify="space-between" wrap="nowrap">
                 {SKIN_TYPES.map((s) => {
                   const active = s.type === skinType;
@@ -280,11 +325,6 @@ export default function VitaminDCalculator() {
                   );
                 })}
               </Group>
-              {selectedSkin && (
-                <Text size="xs" c="dimmed">
-                  Type {selectedSkin.roman}: {selectedSkin.blurb}
-                </Text>
-              )}
               {selectedSkin && selectedSkin.type >= 4 && (
                 <Text size="xs" c="dimmed">
                   Darker skin may need much longer than shown: some reviews report several times
@@ -355,85 +395,6 @@ export default function VitaminDCalculator() {
                 </Text>
               )}
             </Stack>
-
-            {/* Location */}
-            <Paper withBorder p="sm" radius="md">
-              <Stack gap="xs">
-                <Group justify="space-between" wrap="nowrap">
-                  <Group gap={6} wrap="nowrap">
-                    <IconMapPin size={16} />
-                    <Text size="sm">
-                      {coords
-                        ? `${coords.lat.toFixed(2)}°, ${coords.lon.toFixed(2)}°`
-                        : "Location not set"}
-                    </Text>
-                  </Group>
-                  <Button
-                    size="xs"
-                    variant="light"
-                    leftSection={<IconCurrentLocation size={14} />}
-                    loading={locStatus === "locating"}
-                    onClick={locate}
-                  >
-                    Use my location
-                  </Button>
-                </Group>
-
-                {coords && (
-                  <Text size="xs" c="dimmed">
-                    Time zone: {timeZone}
-                  </Text>
-                )}
-
-                {locStatus === "denied" && (
-                  <Text size="xs" c="red">
-                    Location is blocked in your browser. Enter your coordinates instead.
-                  </Text>
-                )}
-                {locStatus === "error" && (
-                  <Text size="xs" c="red">
-                    Could not get your location. Enter your coordinates instead.
-                  </Text>
-                )}
-                {locStatus === "unsupported" && (
-                  <Text size="xs" c="red">
-                    This browser cannot share its location. Enter your coordinates instead.
-                  </Text>
-                )}
-
-                {showManual ? (
-                  <>
-                    <Group grow align="flex-start">
-                      <NumberInput
-                        label="Latitude"
-                        placeholder="e.g. 9.08"
-                        min={-90}
-                        max={90}
-                        decimalScale={4}
-                        value={latInput}
-                        onChange={setLatInput}
-                      />
-                      <NumberInput
-                        label="Longitude"
-                        placeholder="e.g. 7.40"
-                        min={-180}
-                        max={180}
-                        decimalScale={4}
-                        value={lonInput}
-                        onChange={setLonInput}
-                      />
-                    </Group>
-                    <Text size="xs" c="dimmed">
-                      Times and dates are local to these coordinates.
-                    </Text>
-                  </>
-                ) : (
-                  <Button variant="subtle" size="compact-xs" onClick={openManual}>
-                    Enter coordinates manually
-                  </Button>
-                )}
-              </Stack>
-            </Paper>
 
             <Button
               variant="light"
