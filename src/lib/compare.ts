@@ -64,16 +64,17 @@ function describeDifference(aAmt: number, bAmt: number, nameA: string, nameB: st
 }
 
 /** One data structure feeds BOTH the mobile stacked rows and the desktop table. */
-export function buildComparison(foodA: Food, foodB: Food): ComparisonSectionData[] {
-  const resA = resolveNutrients(foodA);
-  const resB = resolveNutrients(foodB);
+export function buildComparison(foodA: Food, foodB: Food, defs: NutrientDef[]): ComparisonSectionData[] {
+  const resA = resolveNutrients(foodA, defs);
+  const resB = resolveNutrients(foodB, defs);
 
   const rows: ComparisonRowData[] = resA.map((a, i) => {
     const b = resB[i];
     const aAmt = a.amount;
     const bAmt = b.amount;
-    // Missing data is never treated as zero: no bars, no difference text.
-    if (aAmt === null || bAmt === null) {
+    // Not comparable: missing data (never treated as zero) or different bases
+    // (e.g. per 100 g vs per 100 ml). No bars, no difference text.
+    if (aAmt === null || bAmt === null || (a.basis && b.basis && a.basis !== b.basis)) {
       return { def: a.def, a, b, status: "incomparable" as const };
     }
     const { status, text } = describeDifference(aAmt, bAmt, foodA.name, foodB.name);

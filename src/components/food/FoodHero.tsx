@@ -1,12 +1,10 @@
 import { Box, Group, Paper, Stack } from "@mantine/core";
-import type { Food } from "@/data/types";
-import { resolveHighlights } from "@/lib/nutrition";
+import type { Food, ResolvedNutrient } from "@/data/types";
 import FoodHighlight from "./FoodHighlight";
 import FoodImage from "./FoodImage";
 
 /** Image left, up to three highlights right. Same two-column layout on mobile and desktop. */
-export default function FoodHero({ food }: { food: Food }) {
-  const highlights = resolveHighlights(food);
+export default function FoodHero({ food, highlights }: { food: Food; highlights: ResolvedNutrient[] }) {
   return (
     <Paper withBorder radius="md" p={{ base: "xs", sm: "md" }}>
       <Group wrap="nowrap" align="stretch" gap="md">

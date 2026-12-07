@@ -11,9 +11,9 @@ import FoodSources from "@/components/food/FoodSources";
 import NutrientSection from "@/components/food/NutrientSection";
 import RelatedFoodScroller from "@/components/food/RelatedFoodScroller";
 import {
-  getAllFoods, getCategory, getFoodBySlug, getMoreFromCategory, getRelatedFoods,
+  getAllFoods, getCategory, getFoodBySlug, getMoreFromCategory, getNutrientDefs, getRelatedFoods,
 } from "@/lib/foods";
-import { resolveSections } from "@/lib/nutrition";
+import { resolveHighlights, resolveSections } from "@/lib/nutrition";
 
 type Params = Promise<{ slug: string }>;
 
@@ -59,13 +59,15 @@ async function FoodPageContent({ params }: { params: Params }) {
   const food = await getFoodBySlug(slug);
   if (!food) notFound();
 
-  const [category, related, more, allFoods] = await Promise.all([
+  const [category, related, more, allFoods, defs] = await Promise.all([
     getCategory(food.categoryId),
     getRelatedFoods(food),
     getMoreFromCategory(food),
     getAllFoods(),
+    getNutrientDefs(),
   ]);
-  const sections = resolveSections(food);
+  const sections = resolveSections(food, defs);
+  const highlights = resolveHighlights(food, defs);
   const compareOptions = allFoods
     .filter((f) => f.id !== food.id)
     .map((f) => ({ value: f.slug, label: f.name }));
@@ -86,7 +88,7 @@ async function FoodPageContent({ params }: { params: Params }) {
         {food.tagline && <Text c="dimmed" fz="sm" mt={4}>{food.tagline}</Text>}
       </Box>
 
-      <FoodHero food={food} />
+      <FoodHero food={food} highlights={highlights} />
       <FoodQuickLinks slug={food.slug} compareOptions={compareOptions} />
       <FoodOverview overview={food.overview} overviewMore={food.overviewMore} safetyNote={food.safetyNote} />
 

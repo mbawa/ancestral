@@ -62,12 +62,25 @@ export interface NutrientDef {
   upperLimit?: NutrientUpperLimit;
 }
 
+export type ObservationBasis = "per_100g" | "per_100ml" | "per_100g_dry_matter";
+export type ValueStatus = "measured" | "estimated" | "below_detection" | "qualitative_only";
+
 export interface FoodNutrientValue {
+  /** Nutrient slug (e.g. "vitamin-a"). */
   nutrientId: string;
-  /** Amount per 100 g. `null` = no data (NEVER treated as zero). */
+  /** Amount in the nutrient's canonical unit. `null` = no amount (NEVER treated as zero). */
   amount: number | null;
   /** Explicit interpretation. Overrides the rule-based one. */
   level?: InterpretationLevel;
+  /** Provenance of the chosen observation (present when the data comes from the database). */
+  basis?: ObservationBasis;
+  valueStatus?: ValueStatus;
+  sourceSlug?: string;
+  sourceTier?: number;
+  sourceType?: string;
+  matchQuality?: "exact" | "approximate";
+  observationCount?: number;
+  hasConflict?: boolean;
 }
 
 export interface FoodCategory {
@@ -110,6 +123,13 @@ export interface ResolvedNutrient {
   /** Percent of the reference value, rounded. Undefined when not computable. */
   percentOfReference?: number;
   referenceLabel?: string;
+  /** Provenance passed through from the chosen observation. */
+  basis?: ObservationBasis;
+  valueStatus?: ValueStatus;
+  sourceSlug?: string;
+  sourceType?: string;
+  observationCount?: number;
+  hasConflict?: boolean;
 }
 
 export interface ResolvedSection {

@@ -5,18 +5,20 @@ import { Container, Skeleton, Stack, Title } from "@mantine/core";
 import ComparisonView from "@/components/compare/ComparisonView";
 import PopularRivals from "@/components/compare/PopularRivals";
 import FoodBreadcrumbs from "@/components/food/FoodBreadcrumbs";
-import { POPULAR_RIVALS } from "@/data/comparisons";
 import { getFoodImages } from "@/lib/food-images";
 import { buildComparison, pairHref, parsePair } from "@/lib/compare";
-import { getAllCategories, getAllFoods, getFoodBySlug, getFoodsByIds } from "@/lib/foods";
+import {
+  getAllCategories, getAllFoods, getFoodBySlug, getFoodsByIds, getNutrientDefs, getPopularRivals,
+} from "@/lib/foods";
 import type { Food } from "@/data/types";
 
 type Params = Promise<{ pair: string }>;
 
 export async function generateStaticParams() {
-  const foods = await getFoodsByIds(POPULAR_RIVALS.flatMap((p) => [p.foodAId, p.foodBId]));
+  const rivals = await getPopularRivals();
+  const foods = await getFoodsByIds(rivals.flatMap((p) => [p.foodAId, p.foodBId]));
   const byId = new Map(foods.map((f) => [f.id, f]));
-  return POPULAR_RIVALS.flatMap((p) => {
+  return rivals.flatMap((p) => {
     const a = byId.get(p.foodAId);
     const b = byId.get(p.foodBId);
     return a && b ? [{ pair: pairPath(a, b) }] : [];
@@ -72,11 +74,13 @@ async function CompareContent({ params }: { params: Params }) {
   if (!foods) notFound();
   const { a, b } = foods;
 
-  const [allFoods, categories, rivalFoods] = await Promise.all([
+  const [allFoods, categories, rivals, defs] = await Promise.all([
     getAllFoods(),
     getAllCategories(),
-    getFoodsByIds(POPULAR_RIVALS.flatMap((p) => [p.foodAId, p.foodBId])),
+    getPopularRivals(),
+    getNutrientDefs(),
   ]);
+  const rivalFoods = await getFoodsByIds(rivals.flatMap((p) => [p.foodAId, p.foodBId]));
   const categorySlug = (id: number) => categories.find((c) => c.id === id)?.slug;
   const toCompareFood = (f: Food) => ({
     slug: f.slug,
@@ -86,7 +90,7 @@ async function CompareContent({ params }: { params: Params }) {
   });
 
   const rivalById = new Map(rivalFoods.map((f) => [f.id, f]));
-  const rivalLinks = POPULAR_RIVALS.flatMap((p) => {
+  const rivalLinks = rivals.flatMap((p) => {
     const ra = rivalById.get(p.foodAId);
     const rb = rivalById.get(p.foodBId);
     if (!ra || !rb) return [];
@@ -111,10 +115,10 @@ async function CompareContent({ params }: { params: Params }) {
         foodA={toCompareFood(a)}
         foodB={toCompareFood(b)}
         options={allFoods.map((f) => ({ value: f.slug, label: f.name }))}
-        sections={buildComparison(a, b)}
+        sections={buildComparison(a, b, defs)}
         illustrative={a.sources.dataStatus === "illustrative" || b.sources.dataStatus === "illustrative"}
       />
-      <PopularRivals links={rivalLinks} />
+      <PopularRivals links={rivals.length ? rivalLinks : []} />
     </Stack>
   );
 }
