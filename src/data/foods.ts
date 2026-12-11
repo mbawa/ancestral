@@ -1,4 +1,4 @@
-import type { Food, FoodCategory, FoodNutrientValue, InterpretationLevel } from "./types";
+import type { SeedFood, FoodCategory, InterpretationLevel } from "./types";
 
 /**
  * STATIC FOOD DATA (prototype).
@@ -26,7 +26,7 @@ export const CATEGORIES: FoodCategory[] = [
 type ValueSpec = number | null | [number | null, InterpretationLevel];
 
 /** Compact builder: { calcium: 113, lectins: [null, "none"] } -> value list. */
-function v(spec: Record<string, ValueSpec>): FoodNutrientValue[] {
+function v(spec: Record<string, ValueSpec>): SeedFood["nutrients"] {
   return Object.entries(spec).map(([nutrientId, s]) =>
     Array.isArray(s) ? { nutrientId, amount: s[0], level: s[1] } : { nutrientId, amount: s },
   );
@@ -50,7 +50,7 @@ const ILLUSTRATIVE = {
 const RAW_SAFETY =
   "Raw (unpasteurised) milk can carry harmful bacteria. Pregnant women, infants, older adults and people with weakened immunity are at higher risk. Rules on raw milk sales differ by country.";
 
-export const FOODS: Food[] = [
+export const FOODS: SeedFood[] = [
   {
     id: 1,
     slug: "raw-milk",

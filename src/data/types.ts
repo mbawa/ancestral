@@ -1,9 +1,9 @@
 /**
  * Shared types for the food + comparison system.
  *
- * Shapes are deliberately "DB-shaped" (numeric ids, foreign-key style ids,
- * one flat list of nutrient values per food) so the static data can later be
- * replaced by Drizzle queries without touching the UI components.
+ * Shapes are deliberately "DB-shaped" (numeric ids, foreign-key style ids)
+ * so the UI does not care whether data comes from the database or from the
+ * static seed module.
  */
 
 /** How a nutrient/compound is judged. Drives colour everywhere (pills, bars). */
@@ -64,23 +64,77 @@ export interface NutrientDef {
 
 export type ObservationBasis = "per_100g" | "per_100ml" | "per_100g_dry_matter";
 export type ValueStatus = "measured" | "estimated" | "below_detection" | "qualitative_only";
+export type MatchQuality = "exact" | "approximate" | "broader";
+export type FoodRole = "hero" | "villain" | "contested" | "baseline";
 
-export interface FoodNutrientValue {
+// ---------------------------------------------------------------------------
+// Datasets: one source's set of values for one food
+// ---------------------------------------------------------------------------
+
+export interface DatasetValue {
   /** Nutrient slug (e.g. "vitamin-a"). */
   nutrientId: string;
+  valueStatus: ValueStatus;
   /** Amount in the nutrient's canonical unit. `null` = no amount (NEVER treated as zero). */
   amount: number | null;
   /** Explicit interpretation. Overrides the rule-based one. */
   level?: InterpretationLevel;
-  /** Provenance of the chosen observation (present when the data comes from the database). */
+  min?: number;
+  max?: number;
+  sd?: number;
+  sampleSize?: number;
+  note?: string;
+}
+
+export interface FoodDataset {
+  id: number;
+  sourceSlug: string;
+  sourceTitle: string;
+  sourceAuthor?: string;
+  sourceYear?: number;
+  sourceUrl?: string;
+  sourceNotes?: string;
+  sourceType: string;
+  /** 1 reference database, 2 primary study, 3 review/report/book, 4 producer/website, 9 placeholder. */
+  sourceTier: number;
+  /** What the source itself called the food. */
+  sourceFoodLabel?: string;
+  matchQuality: MatchQuality;
+  basis: ObservationBasis;
+  sampleNote?: string;
+  locator?: string;
+  isPinned: boolean;
+  values: DatasetValue[];
+}
+
+/** One alternative value for a nutrient, from a dataset that was not chosen. */
+export interface ValueAlternative {
+  sourceSlug: string;
+  sourceTitle: string;
+  valueStatus: ValueStatus;
+  amount: number | null;
+  level?: InterpretationLevel;
+}
+
+/** The value chosen for one nutrient (what a page shows), with its provenance. */
+export interface FoodNutrientValue {
+  nutrientId: string;
+  amount: number | null;
+  level?: InterpretationLevel;
   basis?: ObservationBasis;
   valueStatus?: ValueStatus;
   sourceSlug?: string;
+  sourceTitle?: string;
   sourceTier?: number;
   sourceType?: string;
-  matchQuality?: "exact" | "approximate";
+  matchQuality?: MatchQuality;
+  /** How many datasets report this nutrient (within the chosen scope). */
   observationCount?: number;
+  /** Measured values from different datasets differ by more than 25 %. */
   hasConflict?: boolean;
+  /** True when the value comes from the food's main (best-ranked) dataset. */
+  fromPrimary?: boolean;
+  alternatives?: ValueAlternative[];
 }
 
 export interface FoodCategory {
@@ -91,6 +145,7 @@ export interface FoodCategory {
 
 export type DataStatus = "illustrative" | "verified";
 
+/** Legacy seed shape: a single source note per food. Used only by the static seed module. */
 export interface FoodSources {
   dataStatus: DataStatus;
   basis: string;
@@ -104,32 +159,42 @@ export interface Food {
   slug: string;
   name: string;
   tagline?: string;
+  role?: FoodRole;
   categoryId: number;
   overview: string;
   overviewMore?: string;
   safetyNote?: string;
-  /** Up to three nutrient ids shown in the hero. */
+  /** Up to three nutrient slugs shown in the hero. */
   highlightNutrientIds: string[];
-  nutrients: FoodNutrientValue[];
+  /** Every published dataset for this food (one per source). */
+  datasets: FoodDataset[];
   relatedFoodIds: number[];
-  sources: FoodSources;
 }
 
-/** A nutrient value joined with its definition, ready for the UI. */
+/** Shape of the static prototype data (src/data/foods.ts). Seed input only. */
+export type SeedFood = Omit<Food, "datasets" | "role"> & {
+  nutrients: { nutrientId: string; amount: number | null; level?: InterpretationLevel }[];
+  sources: FoodSources;
+};
+
+/** A chosen value joined with its definition, ready for the UI. */
 export interface ResolvedNutrient {
   def: NutrientDef;
   amount: number | null;
   level?: InterpretationLevel;
-  /** Percent of the reference value, rounded. Undefined when not computable. */
+  /** Percent of the reference value. Undefined when not computable. */
   percentOfReference?: number;
   referenceLabel?: string;
-  /** Provenance passed through from the chosen observation. */
   basis?: ObservationBasis;
   valueStatus?: ValueStatus;
+  matchQuality?: MatchQuality;
   sourceSlug?: string;
+  sourceTitle?: string;
   sourceType?: string;
   observationCount?: number;
   hasConflict?: boolean;
+  fromPrimary?: boolean;
+  alternatives?: ValueAlternative[];
 }
 
 export interface ResolvedSection {

@@ -2,6 +2,7 @@ import { Badge, Box, Group, Stack, Text } from "@mantine/core";
 import type { ResolvedNutrient } from "@/data/types";
 import { formatAmount, formatPercent } from "@/lib/nutrition";
 import { LEVEL_LABEL, pillStyle } from "./level-style";
+import SourceMarker from "./SourceMarker";
 
 /** One property/value row. Raw amount first; reference % and pill are secondary. */
 export default function NutrientRow({ row }: { row: ResolvedNutrient }) {
@@ -11,7 +12,10 @@ export default function NutrientRow({ row }: { row: ResolvedNutrient }) {
   return (
     <Group justify="space-between" align="flex-start" wrap="nowrap" gap="md" py={10}>
       <Box style={{ minWidth: 0 }}>
-        <Text fz="sm">{def.name}</Text>
+        <Group gap={4} wrap="nowrap">
+          <Text fz="sm">{def.name}</Text>
+          {row.fromPrimary === false && <SourceMarker row={row} />}
+        </Group>
         {def.upperLimit && (
           <Text fz="xs" c="dimmed" mt={2}>
             {def.upperLimit.note}

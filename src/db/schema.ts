@@ -1,13 +1,11 @@
 import { sql } from "drizzle-orm";
 import {
-  bigint,
   boolean,
   check,
   index,
   integer,
   numeric,
   pgTable,
-  pgView,
   primaryKey,
   serial,
   smallint,
@@ -21,8 +19,7 @@ import {
  * Ancestral database schema.
  *
  * Conventions: snake_case columns, text + CHECK constraints instead of Postgres
- * enums (easier to evolve), timestamptz for times, identity integer ids
- * (bigint for observations).
+ * enums (easier to evolve), timestamptz for times, identity integer ids.
  */
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -86,7 +83,7 @@ export const nutrients = pgTable(
     name: text("name").notNull(),
     summary: text("summary"),
     section: text("section").notNull(),
-    /** Canonical unit. All observation amounts are normalised to it. */
+    /** Canonical unit. All dataset amounts are normalised to it. */
     unit: text("unit").notNull(),
     /** Drives bar and pill colour: desirable = green, undesirable = red, neutral = grey. */
     classification: text("classification").notNull(),
@@ -168,6 +165,8 @@ export const foods = pgTable(
     overviewMore: text("overview_more"),
     safetyNote: text("safety_note"),
     asEatenNote: text("as_eaten_note"),
+    /** How natural-living communities generally regard the food (editorial label). */
+    role: text("role"),
     isFortified: boolean("is_fortified").notNull().default(false),
     /** Must be a browse group AND a member of food_group_members (checked by db:verify). */
     primaryGroupId: integer("primary_group_id")
@@ -179,6 +178,7 @@ export const foods = pgTable(
   },
   (t) => [
     check("foods_status_chk", sql`${t.status} in ('draft','published','archived')`),
+    check("foods_role_chk", sql`${t.role} is null or ${t.role} in ('hero','villain','contested','baseline')`),
     check("foods_slug_chk", sql`${t.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and ${t.slug} not like '%-vs-%'`),
     index("foods_primary_group_idx").on(t.primaryGroupId),
   ],
@@ -293,29 +293,68 @@ export const popularRivals = pgTable(
 );
 
 // ---------------------------------------------------------------------------
-// 6. Observations (the core)
+// 6. Datasets: one source's set of nutrient values for one food
 // ---------------------------------------------------------------------------
+//
+// A food can have several datasets (USDA, a journal paper, ...). Source details
+// are stored once per dataset, not on every nutrient value. Which value a page
+// shows for each nutrient is decided in code (src/lib/datasets.ts), so the same
+// rules run on the server and in the browser (source dropdown).
 
-export const foodObservations = pgTable(
-  "food_observations",
+export const foodDatasets = pgTable(
+  "food_datasets",
   {
-    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
     foodId: integer("food_id")
       .notNull()
       .references(() => foods.id, { onDelete: "cascade" }),
-    nutrientId: integer("nutrient_id")
-      .notNull()
-      .references(() => nutrients.id),
     sourceId: integer("source_id")
       .notNull()
       .references(() => sources.id),
+    /** What the source itself called this food (verbatim). */
+    sourceFoodLabel: text("source_food_label"),
+    /** exact | approximate | broader (the source describes a wider food class). */
+    matchQuality: text("match_quality").notNull().default("exact"),
+    basis: text("basis").notNull().default("per_100g"),
+    /** Sample details: n, brand, season, breed, feed... */
+    sampleNote: text("sample_note"),
+    /** Table, page or figure inside the source. */
+    locator: text("locator"),
+    /** Manual override: this dataset wins over the automatic ranking. */
+    isPinned: boolean("is_pinned").notNull().default(false),
+    reviewStatus: text("review_status").notNull().default("draft"),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check("datasets_match_chk", sql`${t.matchQuality} in ('exact','approximate','broader')`),
+    check("datasets_basis_chk", sql`${t.basis} in ('per_100g','per_100ml','per_100g_dry_matter')`),
+    check("datasets_review_chk", sql`${t.reviewStatus} in ('draft','reviewed','published')`),
+    uniqueIndex("datasets_unique_uq").on(t.foodId, t.sourceId, sql`coalesce(${t.locator}, '')`),
+    uniqueIndex("datasets_pinned_uq")
+      .on(t.foodId)
+      .where(sql`${t.isPinned} and ${t.reviewStatus} = 'published'`),
+    index("datasets_food_idx").on(t.foodId),
+    index("datasets_source_idx").on(t.sourceId),
+  ],
+);
+
+export const foodDatasetValues = pgTable(
+  "food_dataset_values",
+  {
+    datasetId: integer("dataset_id")
+      .notNull()
+      .references(() => foodDatasets.id, { onDelete: "cascade" }),
+    nutrientId: integer("nutrient_id")
+      .notNull()
+      .references(() => nutrients.id),
     /** measured | estimated | below_detection | qualitative_only. A missing row = "no data". */
     valueStatus: text("value_status").notNull(),
     /** Normalised to the nutrient's canonical unit. */
     amount: num("amount"),
     originalAmount: num("original_amount"),
     originalUnit: text("original_unit"),
-    basis: text("basis").notNull().default("per_100g"),
     amountMin: num("amount_min"),
     amountMax: num("amount_max"),
     amountSd: num("amount_sd"),
@@ -323,106 +362,31 @@ export const foodObservations = pgTable(
     detectionLimit: num("detection_limit"),
     /** Explicit editor/source label. Overrides rule-based interpretation. */
     qualitativeLevel: text("qualitative_level"),
-    matchQuality: text("match_quality").notNull().default("exact"),
-    sourceFoodLabel: text("source_food_label"),
-    methodNote: text("method_note"),
-    locator: text("locator"),
-    contextNote: text("context_note"),
-    reviewStatus: text("review_status").notNull().default("draft"),
-    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
-    isPreferredOverride: boolean("is_preferred_override").notNull().default(false),
-    createdAt: createdAt(),
-    updatedAt: updatedAt(),
+    note: text("note"),
   },
   (t) => [
+    primaryKey({ columns: [t.datasetId, t.nutrientId] }),
     check(
-      "obs_status_chk",
+      "dvalues_status_chk",
       sql`${t.valueStatus} in ('measured','estimated','below_detection','qualitative_only')`,
     ),
-    check("obs_basis_chk", sql`${t.basis} in ('per_100g','per_100ml','per_100g_dry_matter')`),
-    check("obs_match_chk", sql`${t.matchQuality} in ('exact','approximate')`),
-    check("obs_review_chk", sql`${t.reviewStatus} in ('draft','reviewed','published')`),
     check(
-      "obs_level_chk",
+      "dvalues_level_chk",
       sql`${t.qualitativeLevel} is null or ${t.qualitativeLevel} in ('high','moderate','low','trace','none')`,
     ),
-    check("obs_amount_chk", sql`${t.amount} is null or ${t.amount} >= 0`),
+    check("dvalues_amount_chk", sql`${t.amount} is null or ${t.amount} >= 0`),
     check(
-      "obs_status_amount_chk",
+      "dvalues_status_amount_chk",
       sql`(${t.valueStatus} in ('measured','estimated') and ${t.amount} is not null)
         or (${t.valueStatus} = 'below_detection' and ${t.amount} is null)
         or (${t.valueStatus} = 'qualitative_only' and ${t.amount} is null and ${t.qualitativeLevel} is not null)`,
     ),
     check(
-      "obs_range_chk",
+      "dvalues_range_chk",
       sql`(${t.amountMin} is null or ${t.amount} is null or ${t.amountMin} <= ${t.amount})
         and (${t.amountMax} is null or ${t.amount} is null or ${t.amount} <= ${t.amountMax})`,
     ),
-    check("obs_sample_chk", sql`${t.sampleSize} is null or ${t.sampleSize} > 0`),
-    uniqueIndex("obs_unique_uq").on(t.foodId, t.nutrientId, t.sourceId, sql`coalesce(${t.locator}, '')`),
-    uniqueIndex("obs_preferred_uq")
-      .on(t.foodId, t.nutrientId)
-      .where(sql`${t.isPreferredOverride} and ${t.reviewStatus} = 'published'`),
-    index("obs_food_nutrient_idx").on(t.foodId, t.nutrientId),
-    index("obs_nutrient_idx").on(t.nutrientId),
-    index("obs_source_idx").on(t.sourceId),
+    check("dvalues_sample_chk", sql`${t.sampleSize} is null or ${t.sampleSize} > 0`),
+    index("dvalues_nutrient_idx").on(t.nutrientId),
   ],
 );
-
-// ---------------------------------------------------------------------------
-// 7. Resolver view: one current observation per (food, nutrient)
-// ---------------------------------------------------------------------------
-//
-// Picks among PUBLISHED observations by:
-//   1 manual override, 2 source evidence tier (lower wins), 3 value status
-//   (measured > estimated > qualitative_only > below_detection), 4 exact match
-//   before approximate, 5 newer source year, 6 newest row.
-// has_conflict: measured values for the pair differ by more than 25 % of the largest.
-
-export const foodNutrientCurrent = pgView("food_nutrient_current", {
-  observationId: bigint("observation_id", { mode: "number" }).notNull(),
-  foodId: integer("food_id").notNull(),
-  nutrientId: integer("nutrient_id").notNull(),
-  sourceId: integer("source_id").notNull(),
-  sourceSlug: text("source_slug").notNull(),
-  sourceTier: smallint("source_tier").notNull(),
-  sourceType: text("source_type").notNull(),
-  valueStatus: text("value_status").notNull(),
-  amount: num("amount"),
-  basis: text("basis").notNull(),
-  qualitativeLevel: text("qualitative_level"),
-  amountMin: num("amount_min"),
-  amountMax: num("amount_max"),
-  matchQuality: text("match_quality").notNull(),
-  observationCount: integer("observation_count").notNull(),
-  hasConflict: boolean("has_conflict").notNull(),
-}).as(sql`
-  select
-    r.observation_id, r.food_id, r.nutrient_id, r.source_id, r.source_slug, r.source_tier, r.source_type,
-    r.value_status, r.amount, r.basis, r.qualitative_level, r.amount_min, r.amount_max, r.match_quality,
-    r.observation_count::integer as observation_count,
-    coalesce(r.max_measured > 0 and (r.max_measured - r.min_measured) / r.max_measured > 0.25, false) as has_conflict
-  from (
-    select
-      o.id as observation_id, o.food_id, o.nutrient_id, o.source_id,
-      s.slug as source_slug, s.evidence_tier as source_tier, s.source_type,
-      o.value_status, o.amount, o.basis, o.qualitative_level, o.amount_min, o.amount_max, o.match_quality,
-      row_number() over w as rn,
-      count(*) over p as observation_count,
-      max(o.amount) filter (where o.value_status = 'measured') over p as max_measured,
-      min(o.amount) filter (where o.value_status = 'measured') over p as min_measured
-    from food_observations o
-    join sources s on s.id = o.source_id
-    where o.review_status = 'published'
-    window
-      p as (partition by o.food_id, o.nutrient_id),
-      w as (p order by
-        o.is_preferred_override desc,
-        s.evidence_tier asc,
-        case o.value_status when 'measured' then 1 when 'estimated' then 2 when 'qualitative_only' then 3 else 4 end asc,
-        case o.match_quality when 'exact' then 0 else 1 end asc,
-        s.year desc nulls last,
-        o.id desc)
-  ) r
-  where r.rn = 1
-`);

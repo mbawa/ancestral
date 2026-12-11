@@ -6,7 +6,7 @@ import ComparisonView from "@/components/compare/ComparisonView";
 import PopularRivals from "@/components/compare/PopularRivals";
 import FoodBreadcrumbs from "@/components/food/FoodBreadcrumbs";
 import { getFoodImages } from "@/lib/food-images";
-import { buildComparison, pairHref, parsePair } from "@/lib/compare";
+import { pairHref, parsePair } from "@/lib/compare";
 import {
   getAllCategories, getAllFoods, getFoodBySlug, getFoodsByIds, getNutrientDefs, getPopularRivals,
 } from "@/lib/foods";
@@ -115,10 +115,11 @@ async function CompareContent({ params }: { params: Params }) {
         foodA={toCompareFood(a)}
         foodB={toCompareFood(b)}
         options={allFoods.map((f) => ({ value: f.slug, label: f.name }))}
-        sections={buildComparison(a, b, defs)}
-        illustrative={a.sources.dataStatus === "illustrative" || b.sources.dataStatus === "illustrative"}
+        dataA={a}
+        dataB={b}
+        defs={defs}
       />
-      <PopularRivals links={rivals.length ? rivalLinks : []} />
+      <PopularRivals links={rivalLinks} />
     </Stack>
   );
 }

@@ -1,5 +1,6 @@
 import { SECTIONS } from "@/data/nutrients";
-import { resolveNutrients } from "@/lib/nutrition";
+import { BEST } from "@/lib/datasets";
+import { hasData, resolveNutrients } from "@/lib/nutrition";
 import type { Food, NutrientDef, ResolvedNutrient, SectionId } from "@/data/types";
 
 /** Separator in comparison URLs: /compare/<slug-a>-vs-<slug-b> */
@@ -23,6 +24,8 @@ export interface ComparisonRowData {
   barB?: number;
   /** Short factual comparison. Never says "better"/"worse". */
   difference?: string;
+  /** The two values come from different sources (only possible under "best available"). */
+  mixedSources?: boolean;
 }
 
 export interface ComparisonSectionData {
@@ -63,31 +66,46 @@ function describeDifference(aAmt: number, bAmt: number, nameA: string, nameB: st
   return { status, text: `${hiName} contains ${Math.round((ratio - 1) * 100)}% more` };
 }
 
-/** One data structure feeds BOTH the mobile stacked rows and the desktop table. */
-export function buildComparison(foodA: Food, foodB: Food, defs: NutrientDef[]): ComparisonSectionData[] {
-  const resA = resolveNutrients(foodA, defs);
-  const resB = resolveNutrients(foodB, defs);
+/**
+ * One data structure feeds BOTH the mobile stacked rows and the desktop table.
+ * `choice` is "best" (best value per nutrient, per food) or "src:<slug>" (one
+ * shared source for both foods).
+ */
+export function buildComparison(
+  foodA: Food,
+  foodB: Food,
+  defs: NutrientDef[],
+  choice: string = BEST,
+): ComparisonSectionData[] {
+  const resA = resolveNutrients(foodA, defs, choice);
+  const resB = resolveNutrients(foodB, defs, choice);
 
-  const rows: ComparisonRowData[] = resA.map((a, i) => {
+  const rows: ComparisonRowData[] = resA.flatMap((a, i): ComparisonRowData[] => {
     const b = resB[i];
+    // Nothing known on either side: leave the row out entirely.
+    if (!hasData(a) && !hasData(b)) return [];
     const aAmt = a.amount;
     const bAmt = b.amount;
-    // Not comparable: missing data (never treated as zero) or different bases
-    // (e.g. per 100 g vs per 100 ml). No bars, no difference text.
-    if (aAmt === null || bAmt === null || (a.basis && b.basis && a.basis !== b.basis)) {
-      return { def: a.def, a, b, status: "incomparable" as const };
+    // Not comparable: missing data (never treated as zero), different bases
+    // (e.g. per 100 g vs per 100 ml), or a source that only loosely matches the food.
+    const looseMatch = (a.matchQuality && a.matchQuality !== "exact") || (b.matchQuality && b.matchQuality !== "exact");
+    if (aAmt === null || bAmt === null || (a.basis && b.basis && a.basis !== b.basis) || looseMatch) {
+      return [{ def: a.def, a, b, status: "incomparable" as const }];
     }
     const { status, text } = describeDifference(aAmt, bAmt, foodA.name, foodB.name);
     const max = Math.max(aAmt, bAmt);
-    return {
-      def: a.def,
-      a,
-      b,
-      status,
-      barA: max > 0 ? (aAmt / max) * 100 : 0,
-      barB: max > 0 ? (bAmt / max) * 100 : 0,
-      difference: text,
-    };
+    return [
+      {
+        def: a.def,
+        a,
+        b,
+        status,
+        barA: max > 0 ? (aAmt / max) * 100 : 0,
+        barB: max > 0 ? (bAmt / max) * 100 : 0,
+        difference: text,
+        mixedSources: !!a.sourceSlug && !!b.sourceSlug && a.sourceSlug !== b.sourceSlug,
+      },
+    ];
   });
 
   return SECTIONS.map((s) => ({

@@ -4,13 +4,15 @@ import { loadCatalog, type Db } from "./queries";
 import { FOODS, CATEGORIES } from "@/data/foods";
 import { NUTRIENTS } from "@/data/nutrients";
 import { POPULAR_RIVALS } from "@/data/comparisons";
+import { PLACEHOLDER_SOURCE_SLUG, seedFoodToFood } from "@/data/seed-adapter";
 import { resolveSections } from "@/lib/nutrition";
 import { buildComparison } from "@/lib/compare";
 import type { Food, NutrientDef } from "@/data/types";
 
 /**
- * Checks that the database reproduces the static prototype data exactly
- * (so the UI cannot have changed) and that the structural rules hold.
+ * Checks that the database still reproduces the static prototype data exactly
+ * (judged through the placeholder source only, so adding real sources later
+ * does not break it) and that the structural rules hold.
  * Returns a list of failures; empty = everything passed.
  */
 export async function verifyDatabase(db: Db): Promise<{ checks: number; failures: string[] }> {
@@ -20,6 +22,7 @@ export async function verifyDatabase(db: Db): Promise<{ checks: number; failures
     checks++;
     if (!ok) failures.push(message);
   };
+  const SEED_CHOICE = `src:${PLACEHOLDER_SOURCE_SLUG}`;
 
   const catalog = await loadCatalog(db);
   const dbBySlug = new Map(catalog.foods.map((f) => [f.slug, f]));
@@ -27,12 +30,13 @@ export async function verifyDatabase(db: Db): Promise<{ checks: number; failures
   const staticSlugById = new Map(FOODS.map((f) => [f.id, f.slug]));
   const dbCategoryName = new Map(catalog.categories.map((c) => [c.id, c.name]));
   const staticCategoryName = new Map(CATEGORIES.map((c) => [c.id, c.name]));
+  const seedFoods = FOODS.map(seedFoodToFood);
 
-  expect(catalog.foods.length === FOODS.length, `food count: db ${catalog.foods.length} vs static ${FOODS.length}`);
+  expect(catalog.foods.length >= FOODS.length, `food count: db ${catalog.foods.length} vs static ${FOODS.length}`);
   expect(catalog.nutrients.length === NUTRIENTS.length, `nutrient count: db ${catalog.nutrients.length} vs static ${NUTRIENTS.length}`);
 
   // ---- 1. Field-by-field equivalence ------------------------------------------------
-  for (const s of FOODS) {
+  for (const s of seedFoods) {
     const d = dbBySlug.get(s.slug);
     if (!d) {
       expect(false, `missing in db: ${s.slug}`);
@@ -51,29 +55,29 @@ export async function verifyDatabase(db: Db): Promise<{ checks: number; failures
         JSON.stringify(s.relatedFoodIds.map((id) => staticSlugById.get(id))),
       at("related foods"),
     );
-    expect(d.sources.dataStatus === s.sources.dataStatus, at("dataStatus"));
-    expect(d.sources.basis === s.sources.basis, at("basis text"));
-    expect(d.sources.methodology === s.sources.methodology, at("methodology text"));
 
-    const dbValues = new Map(d.nutrients.map((n) => [n.nutrientId, n]));
-    const staticIds = new Set(s.nutrients.map((n) => n.nutrientId));
-    for (const n of s.nutrients) {
-      const dv = dbValues.get(n.nutrientId);
-      if (n.amount === null && !n.level) {
-        expect(!dv, at(`${n.nutrientId} should have no observation (no data)`));
-      } else if (n.amount === null) {
-        expect(!!dv && dv.amount === null && dv.level === n.level, at(`${n.nutrientId} qualitative level`));
-      } else {
-        expect(!!dv && dv.amount !== null && Math.abs(dv.amount - n.amount) < 1e-9 && dv.level === undefined, at(`${n.nutrientId} amount`));
-      }
+    const dbDataset = d.datasets.find((x) => x.sourceSlug === PLACEHOLDER_SOURCE_SLUG);
+    expect(!!dbDataset, at("placeholder dataset missing"));
+    if (!dbDataset) continue;
+    expect(dbDataset.sourceNotes === s.datasets[0].sourceNotes, at("placeholder methodology text"));
+    const dbValues = new Map(dbDataset.values.map((n) => [n.nutrientId, n]));
+    const seedValues = new Map(s.datasets[0].values.map((n) => [n.nutrientId, n]));
+    for (const [id, sv] of seedValues) {
+      const dv = dbValues.get(id);
+      const same =
+        !!dv &&
+        dv.valueStatus === sv.valueStatus &&
+        (dv.amount === null ? sv.amount === null : sv.amount !== null && Math.abs(dv.amount - sv.amount) < 1e-9) &&
+        dv.level === sv.level;
+      expect(same, at(`${id} value`));
     }
-    for (const n of d.nutrients) expect(staticIds.has(n.nutrientId), at(`unexpected extra nutrient ${n.nutrientId}`));
+    for (const id of dbValues.keys()) expect(seedValues.has(id), at(`unexpected extra value ${id}`));
   }
 
   // ---- 2. Rendered output equivalence (sections and comparisons) ----------------------
   const simplifySections = (food: Food, defs: NutrientDef[]) =>
     JSON.stringify(
-      resolveSections(food, defs).map((sec) => ({
+      resolveSections(food, defs, SEED_CHOICE).map((sec) => ({
         id: sec.id,
         rows: sec.rows.map((r) => ({
           id: r.def.id, name: r.def.name, unit: r.def.unit, cls: r.def.classification,
@@ -83,22 +87,22 @@ export async function verifyDatabase(db: Db): Promise<{ checks: number; failures
         })),
       })),
     );
-  for (const s of FOODS) {
+  for (const s of seedFoods) {
     const d = dbBySlug.get(s.slug);
     if (d) expect(simplifySections(d, catalog.nutrients) === simplifySections(s, NUTRIENTS), `${s.slug}: rendered sections differ`);
   }
 
   const simplifyComparison = (a: Food, b: Food, defs: NutrientDef[]) =>
     JSON.stringify(
-      buildComparison(a, b, defs).map((sec) => ({
+      buildComparison(a, b, defs, SEED_CHOICE).map((sec) => ({
         id: sec.id,
         rows: sec.rows.map((r) => [r.def.id, r.status, r.barA ?? null, r.barB ?? null, r.difference ?? null]),
       })),
     );
-  const staticByIdMap = new Map(FOODS.map((f) => [f.id, f]));
+  const seedById = new Map(seedFoods.map((f) => [f.id, f]));
   for (const r of POPULAR_RIVALS) {
-    const sa = staticByIdMap.get(r.foodAId)!;
-    const sb = staticByIdMap.get(r.foodBId)!;
+    const sa = seedById.get(r.foodAId)!;
+    const sb = seedById.get(r.foodBId)!;
     const da = dbBySlug.get(sa.slug);
     const db_ = dbBySlug.get(sb.slug);
     if (da && db_) {
@@ -108,7 +112,7 @@ export async function verifyDatabase(db: Db): Promise<{ checks: number; failures
   const pairKey = (a: string, b: string) => `${a}|${b}`;
   const dbPairs = catalog.rivals.map((r) => pairKey(dbSlugById.get(r.foodAId)!, dbSlugById.get(r.foodBId)!));
   const staticPairs = POPULAR_RIVALS.map((r) => pairKey(staticSlugById.get(r.foodAId)!, staticSlugById.get(r.foodBId)!));
-  expect(JSON.stringify(dbPairs) === JSON.stringify(staticPairs), `popular rivals differ: ${dbPairs.join(", ")}`);
+  expect(staticPairs.every((p) => dbPairs.includes(p)), `popular rivals missing: ${dbPairs.join(", ")}`);
 
   // ---- 3. Structural rules --------------------------------------------------------------
   const groups = await db.select().from(schema.foodGroups);
@@ -140,6 +144,14 @@ export async function verifyDatabase(db: Db): Promise<{ checks: number; failures
   const unitById = new Map(nutrientRows.map((n) => [n.id, n.unit]));
   const refs = await db.select().from(schema.nutrientReferences);
   for (const r of refs) expect(r.unit === unitById.get(r.nutrientId), `reference ${r.id}: unit differs from the nutrient's unit`);
+
+  const datasets = await db.select().from(schema.foodDatasets);
+  const valueRows = await db.select().from(schema.foodDatasetValues);
+  const countByDataset = new Map<number, number>();
+  for (const v of valueRows) countByDataset.set(v.datasetId, (countByDataset.get(v.datasetId) ?? 0) + 1);
+  for (const d of datasets.filter((x) => x.reviewStatus === "published")) {
+    expect((countByDataset.get(d.id) ?? 0) > 0, `published dataset ${d.id} has no values`);
+  }
 
   const placeholderRows = await db.select().from(schema.sources).where(eq(schema.sources.sourceType, "internal_placeholder"));
   expect(placeholderRows.length >= 1, "placeholder source missing");

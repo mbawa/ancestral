@@ -2,10 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ColorSwatch, Group, Paper, Select, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Anchor, ColorSwatch, Group, Paper, Select, SimpleGrid, Stack, Text } from "@mantine/core";
 import type { FoodOption } from "@/components/food/FoodAutocomplete";
-import { countRows, filterSections, pairHref } from "@/lib/compare";
-import type { CompareBasis, CompareFilter, ComparisonSectionData } from "@/lib/compare";
+import type { Food, NutrientDef } from "@/data/types";
+import { BEST, sharedSources } from "@/lib/datasets";
+import { buildComparison, countRows, filterSections, pairHref } from "@/lib/compare";
+import type { CompareBasis, CompareFilter } from "@/lib/compare";
+import { isIllustrative } from "@/lib/nutrition";
 import ComparisonHeader, { ComparisonCompactBar } from "./ComparisonHeader";
 import ComparisonSection from "./ComparisonSection";
 import type { CompareFood, Side } from "./types";
@@ -14,14 +17,17 @@ interface Props {
   foodA: CompareFood;
   foodB: CompareFood;
   options: FoodOption[];
-  sections: ComparisonSectionData[];
-  illustrative: boolean;
+  /** Both foods with all their datasets, so the source dropdown can re-run the comparison in the browser. */
+  dataA: Food;
+  dataB: Food;
+  defs: NutrientDef[];
 }
 
-export default function ComparisonView({ foodA, foodB, options, sections, illustrative }: Props) {
+export default function ComparisonView({ foodA, foodB, options, dataA, dataB, defs }: Props) {
   const router = useRouter();
   const [filter, setFilter] = useState<CompareFilter>("all");
   const [basis, setBasis] = useState<CompareBasis>("per-100g");
+  const [source, setSource] = useState(BEST);
   const [showCompact, setShowCompact] = useState(false);
   const headerRef = useRef<HTMLDivElement>(null);
 
@@ -42,6 +48,15 @@ export default function ComparisonView({ foodA, foodB, options, sections, illust
     router.push(side === "a" ? pairHref(slug, foodB.slug) : pairHref(foodA.slug, slug));
   };
 
+  // Sources both foods have a dataset from: the basis for apples-to-apples comparison.
+  const shared = sharedSources(dataA, dataB);
+  const activeSource = source === BEST || shared.some((s) => `src:${s.slug}` === source) ? source : BEST;
+  const headToHead = shared.find((s) => s.headToHead);
+
+  const sections = buildComparison(dataA, dataB, defs, activeSource);
+  const illustrative = sections.some((s) => s.rows.some((r) => isIllustrative([r.a, r.b])));
+  const mixed = activeSource === BEST && sections.some((s) => s.rows.some((r) => r.mixedSources));
+
   const visible = filterSections(sections, filter);
   const shown = countRows(visible);
   const total = countRows(sections);
@@ -55,6 +70,31 @@ export default function ComparisonView({ foodA, foodB, options, sections, illust
 
       <Paper withBorder radius="md" p="md">
         <Stack gap="sm">
+          {shared.length > 0 && (
+            <Stack gap={4}>
+              <Select
+                label="Compare using"
+                value={activeSource}
+                allowDeselect={false}
+                onChange={(v) => v && setSource(v)}
+                data={[
+                  { value: BEST, label: "All sources (best available)" },
+                  ...shared.map((s) => ({
+                    value: `src:${s.slug}`,
+                    label: `${s.title}${s.year ? ` (${s.year})` : ""} · ${s.overlap} shared nutrients`,
+                  })),
+                ]}
+              />
+              {headToHead && activeSource === BEST && (
+                <Text fz="xs" c="dimmed">
+                  Both foods were measured in {headToHead.title}. {" "}
+                  <Anchor component="button" type="button" fz="xs" onClick={() => setSource(`src:${headToHead.slug}`)}>
+                    Compare using that study
+                  </Anchor>
+                </Text>
+              )}
+            </Stack>
+          )}
           <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
             <Select
               label="Compare per"
@@ -82,7 +122,8 @@ export default function ComparisonView({ foodA, foodB, options, sections, illust
           </SimpleGrid>
           <Text fz="xs" c="dimmed">
             Showing {shown} of {total} properties. Rows with missing data have no bars and only appear under All.
-            {illustrative && " Values are illustrative, not verified."}
+            {illustrative && " Some values are illustrative, not verified."}
+            {mixed && " Some rows compare values from different sources."}
           </Text>
           <Group gap="md" wrap="wrap">
             <Group gap={6}><ColorSwatch size={12} color="var(--mantine-color-green-6)" /><Text fz="xs" c="dimmed">Desirable nutrient</Text></Group>

@@ -1,10 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import * as schema from "./schema";
 import type { Db } from "./queries";
 import { FOODS, CATEGORIES } from "@/data/foods";
 import { NUTRIENTS } from "@/data/nutrients";
+import { PLACEHOLDER_SOURCE_SLUG } from "@/data/seed-adapter";
 import { POPULAR_RIVALS } from "@/data/comparisons";
 
 /**
@@ -12,13 +13,14 @@ import { POPULAR_RIVALS } from "@/data/comparisons";
  *
  * - Entity rows (sources, nutrients, groups, foods, links) use ON CONFLICT DO
  *   NOTHING: running the seed again never overwrites edits made in the database.
- * - The placeholder observations are the exception: they are deleted and
- *   re-inserted every run, so real (non-placeholder) observations are never touched.
+ * - The placeholder datasets are the exception: they are deleted and
+ *   re-inserted every run, so real (non-placeholder) datasets are never touched.
+ * - Nutrient sort order is refreshed on every run (new nutrients slot in).
  * - No transaction (the Neon HTTP driver has none), but every step is
  *   idempotent, so a failed run can simply be re-run.
  */
 
-const PLACEHOLDER_SLUG = "illustrative-seed";
+const PLACEHOLDER_SLUG = PLACEHOLDER_SOURCE_SLUG;
 
 interface GroupSeed {
   slug: string;
@@ -60,6 +62,21 @@ const MEMBERSHIPS: Record<string, string[]> = {
   "soy-milk": ["plant-milks"],
 };
 
+// How natural-living communities generally regard each food (editorial label).
+const ROLES: Record<string, "hero" | "villain" | "contested" | "baseline"> = {
+  "raw-milk": "hero",
+  "pasteurized-milk": "baseline",
+  "raw-goat-milk": "hero",
+  kefir: "hero",
+  "greek-yogurt": "hero",
+  butter: "baseline",
+  ghee: "hero",
+  sardines: "hero",
+  "beef-liver": "hero",
+  "almond-milk": "contested",
+  "soy-milk": "villain",
+};
+
 const FORTIFIED_FOODS = new Set(["pasteurized-milk", "almond-milk"]);
 const COMMONLY_FORTIFIED = new Set(["vitamin-a", "vitamin-d", "riboflavin", "vitamin-b12", "calcium", "iron", "zinc"]);
 const IMAGE_EXT = /\.(jpe?g|png|webp|avif)$/i;
@@ -74,7 +91,8 @@ export interface SeedResult {
   nutrients: number;
   groups: number;
   foods: number;
-  observations: number;
+  datasets: number;
+  values: number;
   rivals: number;
   images: number;
 }
@@ -113,7 +131,7 @@ export async function seedDatabase(db: Db, opts: { publicDir?: string } = {}): P
         sortOrder: i,
       })),
     )
-    .onConflictDoNothing();
+    .onConflictDoUpdate({ target: schema.nutrients.slug, set: { sortOrder: sql`excluded.sort_order` } });
   const nutrientRows = await db.select().from(schema.nutrients);
   const nutrientIdBySlug = new Map(nutrientRows.map((n) => [n.slug, n.id]));
 
@@ -183,6 +201,7 @@ export async function seedDatabase(db: Db, opts: { publicDir?: string } = {}): P
         overview: f.overview,
         overviewMore: f.overviewMore ?? null,
         safetyNote: f.safetyNote ?? null,
+        role: ROLES[f.slug] ?? null,
         isFortified: FORTIFIED_FOODS.has(f.slug),
         primaryGroupId: primary,
         status: "published",
@@ -218,33 +237,44 @@ export async function seedDatabase(db: Db, opts: { publicDir?: string } = {}): P
   );
   if (highlights.length) await db.insert(schema.foodHighlights).values(highlights).onConflictDoNothing();
 
-  // ---- Observations (placeholder source): replaced on every run ----------------
-  await db.delete(schema.foodObservations).where(eq(schema.foodObservations.sourceId, placeholder.id));
+  // ---- Datasets (placeholder source): replaced on every run ----------------------
+  // Deleting a dataset deletes its values (cascade).
+  await db.delete(schema.foodDatasets).where(eq(schema.foodDatasets.sourceId, placeholder.id));
+  const insertedDatasets = await db
+    .insert(schema.foodDatasets)
+    .values(
+      FOODS.map((f) => ({
+        foodId: foodIdBySlug.get(f.slug)!,
+        sourceId: placeholder.id,
+        matchQuality: "exact",
+        basis: "per_100g",
+        reviewStatus: "published",
+        reviewedAt: new Date(),
+      })),
+    )
+    .returning({ id: schema.foodDatasets.id, foodId: schema.foodDatasets.foodId });
+  const datasetIdByFood = new Map(insertedDatasets.map((d) => [d.foodId, d.id]));
+
   const defById = new Map(NUTRIENTS.map((n) => [n.id, n]));
-  const observations: (typeof schema.foodObservations.$inferInsert)[] = [];
+  const values: (typeof schema.foodDatasetValues.$inferInsert)[] = [];
   for (const f of FOODS) {
+    const datasetId = datasetIdByFood.get(foodIdBySlug.get(f.slug)!)!;
     for (const v of f.nutrients) {
       const def = defById.get(v.nutrientId)!;
       // No amount and no level = "no data": no row at all.
       if (v.amount === null && !v.level) continue;
-      const qualitativeOnly = v.amount === null;
-      observations.push({
-        foodId: foodIdBySlug.get(f.slug)!,
+      values.push({
+        datasetId,
         nutrientId: nutrientIdBySlug.get(v.nutrientId)!,
-        sourceId: placeholder.id,
-        valueStatus: qualitativeOnly ? "qualitative_only" : "estimated",
+        valueStatus: v.amount === null ? "qualitative_only" : "estimated",
         amount: v.amount,
         originalAmount: v.amount,
         originalUnit: v.amount === null ? null : def.unit,
-        basis: "per_100g",
         qualitativeLevel: v.level ?? null,
-        matchQuality: "exact",
-        reviewStatus: "published",
-        reviewedAt: new Date(),
       });
     }
   }
-  for (const part of chunks(observations, 200)) await db.insert(schema.foodObservations).values(part);
+  for (const part of chunks(values, 200)) await db.insert(schema.foodDatasetValues).values(part);
 
   // ---- Popular rivals -------------------------------------------------------------
   const rivals = POPULAR_RIVALS.map((r, rank) => ({
@@ -281,7 +311,8 @@ export async function seedDatabase(db: Db, opts: { publicDir?: string } = {}): P
     nutrients: NUTRIENTS.length,
     groups: GROUPS.length,
     foods: FOODS.length,
-    observations: observations.length,
+    datasets: insertedDatasets.length,
+    values: values.length,
     rivals: rivals.length,
     images: images.length,
   };

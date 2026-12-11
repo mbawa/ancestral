@@ -8,12 +8,12 @@ import FoodHero from "@/components/food/FoodHero";
 import FoodOverview from "@/components/food/FoodOverview";
 import FoodQuickLinks from "@/components/food/FoodQuickLinks";
 import FoodSources from "@/components/food/FoodSources";
-import NutrientSection from "@/components/food/NutrientSection";
+import FoodNutrition from "@/components/food/FoodNutrition";
 import RelatedFoodScroller from "@/components/food/RelatedFoodScroller";
 import {
   getAllFoods, getCategory, getFoodBySlug, getMoreFromCategory, getNutrientDefs, getRelatedFoods,
 } from "@/lib/foods";
-import { resolveHighlights, resolveSections } from "@/lib/nutrition";
+import { resolveHighlights } from "@/lib/nutrition";
 
 type Params = Promise<{ slug: string }>;
 
@@ -66,7 +66,6 @@ async function FoodPageContent({ params }: { params: Params }) {
     getAllFoods(),
     getNutrientDefs(),
   ]);
-  const sections = resolveSections(food, defs);
   const highlights = resolveHighlights(food, defs);
   const compareOptions = allFoods
     .filter((f) => f.id !== food.id)
@@ -92,23 +91,12 @@ async function FoodPageContent({ params }: { params: Params }) {
       <FoodQuickLinks slug={food.slug} compareOptions={compareOptions} />
       <FoodOverview overview={food.overview} overviewMore={food.overviewMore} safetyNote={food.safetyNote} />
 
-      <Box>
-        <Title order={2} fz="lg">Nutrition facts</Title>
-        <Text fz="xs" c="dimmed" mb="xs">
-          Per 100 g. Percentages are of the US FDA Daily Value where one exists.
-          {food.sources.dataStatus === "illustrative" && " Values are illustrative, not verified."}
-        </Text>
-        <Stack gap="sm">
-          {sections.map((s) => (
-            <NutrientSection key={s.id} section={s} />
-          ))}
-        </Stack>
-      </Box>
+      <FoodNutrition food={food} defs={defs} />
 
       <FoodGallery food={food} />
       <RelatedFoodScroller id="related" title="Related foods" foods={related} />
       <RelatedFoodScroller title={`More from ${category?.name ?? "this category"}`} foods={more} />
-      <FoodSources sources={food.sources} />
+      <FoodSources datasets={food.datasets} />
     </Stack>
   );
 }
