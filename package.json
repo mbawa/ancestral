@@ -11,7 +11,8 @@
     "db:migrate": "tsx ./src/db/migrate.ts",
     "db:seed": "tsx ./src/db/seed.ts",
     "db:verify": "tsx ./src/db/verify.ts",
-    "check:datasets": "tsx ./src/lib/datasets.selfcheck.ts"
+    "check:datasets": "tsx ./src/lib/datasets.selfcheck.ts",
+    "db:seed-items": "tsx ./src/db/seed-items.ts"
   },
   "dependencies": {
     "@mantine/core": "^9.8.2",

@@ -390,3 +390,360 @@ export const foodDatasetValues = pgTable(
     index("dvalues_nutrient_idx").on(t.nutrientId),
   ],
 );
+
+// ---------------------------------------------------------------------------
+// 7. Groups for items and activities (families and tags)
+// ---------------------------------------------------------------------------
+//
+// Same idea as food_groups, but one table serves both items and activities
+// (the `domain` column). A goal can target a whole group ("stop: Synthetic-fiber
+// clothing") instead of single entries. Group names are written to read well
+// after Start / Stop / More / Less. Parent and domain consistency is checked
+// by db:verify, not by the database.
+
+export const groups = pgTable(
+  "groups",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    domain: text("domain").notNull(),
+    slug: text("slug").notNull(),
+    name: text("name").notNull(),
+    description: text("description"),
+    parentId: integer("parent_id").references((): AnyPgColumn => groups.id),
+    /** family = Natural-fiber clothing; tag = Traditional, Low-tech */
+    kind: text("kind").notNull(),
+    /** Groups used for breadcrumbs and "More from [group]". */
+    isBrowse: boolean("is_browse").notNull().default(false),
+    sortOrder: integer("sort_order").notNull().default(0),
+  },
+  (t) => [
+    check("groups_domain_chk", sql`${t.domain} in ('item','activity')`),
+    check("groups_kind_chk", sql`${t.kind} in ('family','tag')`),
+    check("groups_slug_chk", sql`${t.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`),
+    uniqueIndex("groups_domain_slug_uq").on(t.domain, t.slug),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// 8. Items (everyday objects, materials and gear)
+// ---------------------------------------------------------------------------
+//
+// Images follow the foods convention: files in public/items/<slug>/
+// (main.*, plus an optional cutout.png used by the social post maker).
+
+export const items = pgTable(
+  "items",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    slug: text("slug").notNull().unique(),
+    name: text("name").notNull(),
+    tagline: text("tagline"),
+    overview: text("overview").notNull(),
+    overviewMore: text("overview_more"),
+    safetyNote: text("safety_note"),
+    /** Material or construction, e.g. "Seasoned cast iron". */
+    materialNote: text("material_note"),
+    /** Editorial label, same meaning as foods.role. */
+    role: text("role"),
+    /** Must be a browse group in the 'item' domain and a member of item_group_members (db:verify). */
+    primaryGroupId: integer("primary_group_id")
+      .notNull()
+      .references(() => groups.id),
+    status: text("status").notNull().default("draft"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check("items_status_chk", sql`${t.status} in ('draft','published','archived')`),
+    check("items_role_chk", sql`${t.role} is null or ${t.role} in ('hero','villain','contested','baseline')`),
+    check("items_slug_chk", sql`${t.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and ${t.slug} not like '%-vs-%'`),
+    index("items_primary_group_idx").on(t.primaryGroupId),
+  ],
+);
+
+export const itemGroupMembers = pgTable(
+  "item_group_members",
+  {
+    itemId: integer("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    groupId: integer("group_id")
+      .notNull()
+      .references(() => groups.id, { onDelete: "cascade" }),
+    note: text("note"),
+  },
+  (t) => [primaryKey({ columns: [t.itemId, t.groupId] }), index("item_group_members_group_idx").on(t.groupId)],
+);
+
+/** similar | variant | alternative. "alternative" (ditch X, use Y) later powers /swaps. */
+export const itemRelations = pgTable(
+  "item_relations",
+  {
+    itemId: integer("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    relatedItemId: integer("related_item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull().default("similar"),
+    rank: integer("rank").notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ columns: [t.itemId, t.relatedItemId] }),
+    check("item_relations_kind_chk", sql`${t.kind} in ('similar','variant','alternative')`),
+    check("item_relations_self_chk", sql`${t.itemId} <> ${t.relatedItemId}`),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// 9. Activities (practices, habits and routines)
+// ---------------------------------------------------------------------------
+
+/** Sources behind an item page (same shared `sources` table as foods and goals). */
+export const itemSources = pgTable(
+  "item_sources",
+  {
+    itemId: integer("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    sourceId: integer("source_id")
+      .notNull()
+      .references(() => sources.id),
+    /** What this source says about the item, in our own words. */
+    note: text("note"),
+    /** Table, page or section inside the source. */
+    locator: text("locator"),
+  },
+  (t) => [primaryKey({ columns: [t.itemId, t.sourceId] }), index("item_sources_source_idx").on(t.sourceId)],
+);
+//
+// Images: public/activities/<slug>/ (main.*, optional cutout.png).
+
+export const activities = pgTable(
+  "activities",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    slug: text("slug").notNull().unique(),
+    name: text("name").notNull(),
+    tagline: text("tagline"),
+    overview: text("overview").notNull(),
+    overviewMore: text("overview_more"),
+    /** Cautions and who should check with a professional first. */
+    safetyNote: text("safety_note"),
+    /** Plain how-to-begin text. Describe the practice; no health claims here. */
+    howToStart: text("how_to_start"),
+    role: text("role"),
+    /** Must be a browse group in the 'activity' domain and a member of activity_group_members (db:verify). */
+    primaryGroupId: integer("primary_group_id")
+      .notNull()
+      .references(() => groups.id),
+    /** Sensitive entries (adult content, substances) start on hold and use clinical wording. */
+    status: text("status").notNull().default("draft"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check("activities_status_chk", sql`${t.status} in ('draft','published','hold','archived')`),
+    check("activities_role_chk", sql`${t.role} is null or ${t.role} in ('hero','villain','contested','baseline')`),
+    check("activities_slug_chk", sql`${t.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and ${t.slug} not like '%-vs-%'`),
+    index("activities_primary_group_idx").on(t.primaryGroupId),
+  ],
+);
+
+export const activityGroupMembers = pgTable(
+  "activity_group_members",
+  {
+    activityId: integer("activity_id")
+      .notNull()
+      .references(() => activities.id, { onDelete: "cascade" }),
+    groupId: integer("group_id")
+      .notNull()
+      .references(() => groups.id, { onDelete: "cascade" }),
+    note: text("note"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.activityId, t.groupId] }),
+    index("activity_group_members_group_idx").on(t.groupId),
+  ],
+);
+
+export const activityRelations = pgTable(
+  "activity_relations",
+  {
+    activityId: integer("activity_id")
+      .notNull()
+      .references(() => activities.id, { onDelete: "cascade" }),
+    relatedActivityId: integer("related_activity_id")
+      .notNull()
+      .references(() => activities.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull().default("similar"),
+    rank: integer("rank").notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ columns: [t.activityId, t.relatedActivityId] }),
+    check("activity_relations_kind_chk", sql`${t.kind} in ('similar','variant','alternative')`),
+    check("activity_relations_self_chk", sql`${t.activityId} <> ${t.relatedActivityId}`),
+  ],
+);
+
+/** Sources behind an activity page. */
+export const activitySources = pgTable(
+  "activity_sources",
+  {
+    activityId: integer("activity_id")
+      .notNull()
+      .references(() => activities.id, { onDelete: "cascade" }),
+    sourceId: integer("source_id")
+      .notNull()
+      .references(() => sources.id),
+    note: text("note"),
+    locator: text("locator"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.activityId, t.sourceId] }),
+    index("activity_sources_source_idx").on(t.sourceId),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// 10. Goals (e.g. Looksmaxxing) and their entries
+// ---------------------------------------------------------------------------
+//
+// A goal page is built from goal_entries: each entry points at ONE target
+// (a food, item, activity, food group or item/activity group), says what to
+// do about it (action), why (summary), how strong the evidence is, and which
+// sources back it (goal_entry_sources -> the shared `sources` table).
+// A specific entry beats a group-level entry (precedence is applied in code).
+// "Published entries need at least one source" is enforced by db:verify.
+
+export const goals = pgTable(
+  "goals",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    slug: text("slug").notNull().unique(),
+    name: text("name").notNull(),
+    tagline: text("tagline"),
+    overview: text("overview").notNull(),
+    overviewMore: text("overview_more"),
+    /** Shown on the page: pregnancy, medical conditions, medication. */
+    caution: text("caution"),
+    /** Main display image, also used by the social post maker. */
+    heroImagePath: text("hero_image_path"),
+    heroImageAlt: text("hero_image_alt"),
+    heroImageCredit: text("hero_image_credit"),
+    /** Sensitive goals get a stronger disclaimer and stay on hold until every claim is sourced. */
+    isSensitive: boolean("is_sensitive").notNull().default(false),
+    status: text("status").notNull().default("draft"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check("goals_status_chk", sql`${t.status} in ('draft','published','hold','archived')`),
+    check("goals_slug_chk", sql`${t.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`),
+  ],
+);
+
+export const goalEntries = pgTable(
+  "goal_entries",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    goalId: integer("goal_id")
+      .notNull()
+      .references(() => goals.id, { onDelete: "cascade" }),
+
+    // Exactly one target (enforced by goal_entries_one_target_chk).
+    foodId: integer("food_id").references(() => foods.id, { onDelete: "cascade" }),
+    itemId: integer("item_id").references(() => items.id, { onDelete: "cascade" }),
+    activityId: integer("activity_id").references(() => activities.id, { onDelete: "cascade" }),
+    foodGroupId: integer("food_group_id").references(() => foodGroups.id, { onDelete: "cascade" }),
+    /** An item or activity group; its `domain` says which. */
+    groupId: integer("group_id").references(() => groups.id, { onDelete: "cascade" }),
+
+    /**
+     * What to do. start/increase/keep help the goal (tick); reduce/stop hinder it (cross).
+     * The helps/hinders flag is derived from this, never stored twice.
+     */
+    action: text("action").notNull(),
+    /** Optional wording for the post maker and page, e.g. "Don't smoke". */
+    labelOverride: text("label_override"),
+    /** One plain sentence: the claim. Feeds captions and threads. */
+    summary: text("summary").notNull(),
+    evidenceLevel: text("evidence_level").notNull(),
+    impact: text("impact").notNull().default("medium"),
+
+    // Frequency, usually taken from the sources. All three set, or none.
+    frequencyAmount: num("frequency_amount", 8, 2),
+    frequencyUnit: text("frequency_unit"),
+    frequencyPeriod: text("frequency_period"),
+    frequencyNote: text("frequency_note"),
+
+    /** Entry-specific caution, e.g. pregnancy. */
+    caution: text("caution"),
+    status: text("status").notNull().default("draft"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check(
+      "goal_entries_one_target_chk",
+      sql`num_nonnulls(${t.foodId}, ${t.itemId}, ${t.activityId}, ${t.foodGroupId}, ${t.groupId}) = 1`,
+    ),
+    check("goal_entries_action_chk", sql`${t.action} in ('start','increase','keep','reduce','stop')`),
+    check(
+      "goal_entries_evidence_chk",
+      sql`${t.evidenceLevel} in ('strong','moderate','limited','traditional','debated')`,
+    ),
+    check("goal_entries_impact_chk", sql`${t.impact} in ('high','medium','low')`),
+    check("goal_entries_status_chk", sql`${t.status} in ('draft','published','hold')`),
+    check(
+      "goal_entries_freq_chk",
+      sql`(${t.frequencyAmount} is null and ${t.frequencyUnit} is null and ${t.frequencyPeriod} is null)
+        or (${t.frequencyAmount} is not null and ${t.frequencyUnit} is not null and ${t.frequencyPeriod} is not null)`,
+    ),
+    check("goal_entries_freq_amount_chk", sql`${t.frequencyAmount} is null or ${t.frequencyAmount} > 0`),
+    check(
+      "goal_entries_freq_unit_chk",
+      sql`${t.frequencyUnit} is null or ${t.frequencyUnit} in ('times','minutes','hours','servings','days')`,
+    ),
+    check(
+      "goal_entries_freq_period_chk",
+      sql`${t.frequencyPeriod} is null or ${t.frequencyPeriod} in ('day','week','month')`,
+    ),
+    // One entry per goal and target.
+    uniqueIndex("goal_entries_food_uq").on(t.goalId, t.foodId).where(sql`${t.foodId} is not null`),
+    uniqueIndex("goal_entries_item_uq").on(t.goalId, t.itemId).where(sql`${t.itemId} is not null`),
+    uniqueIndex("goal_entries_activity_uq").on(t.goalId, t.activityId).where(sql`${t.activityId} is not null`),
+    uniqueIndex("goal_entries_food_group_uq")
+      .on(t.goalId, t.foodGroupId)
+      .where(sql`${t.foodGroupId} is not null`),
+    uniqueIndex("goal_entries_group_uq").on(t.goalId, t.groupId).where(sql`${t.groupId} is not null`),
+    index("goal_entries_goal_idx").on(t.goalId, t.status),
+  ],
+);
+
+/** Sources behind each claim. Many per entry; one source can back many entries. */
+export const goalEntrySources = pgTable(
+  "goal_entry_sources",
+  {
+    entryId: integer("entry_id")
+      .notNull()
+      .references(() => goalEntries.id, { onDelete: "cascade" }),
+    sourceId: integer("source_id")
+      .notNull()
+      .references(() => sources.id),
+    /** supports | contradicts | context. Contradicting sources justify evidence level "debated". */
+    stance: text("stance").notNull().default("supports"),
+    /** What this source says about this claim (dose, frequency, finding), in our own words. */
+    note: text("note"),
+    /** Table, page or section inside the source. */
+    locator: text("locator"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.entryId, t.sourceId] }),
+    check("goal_entry_sources_stance_chk", sql`${t.stance} in ('supports','contradicts','context')`),
+    index("goal_entry_sources_source_idx").on(t.sourceId),
+  ],
+);

@@ -1,8 +1,11 @@
 import { db } from "./index";
 import { verifyDatabase } from "./verify-core";
+import { verifyItems } from "./verify-items";
 
-verifyDatabase(db)
-  .then(({ checks, failures }) => {
+Promise.all([verifyDatabase(db), verifyItems(db)])
+  .then(([foods, items]) => {
+    const checks = foods.checks + items.checks;
+    const failures = [...foods.failures, ...items.failures];
     if (failures.length) {
       console.error(`FAILED: ${failures.length} of ${checks} checks`);
       for (const f of failures) console.error(" - " + f);
