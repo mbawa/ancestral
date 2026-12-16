@@ -1,11 +1,12 @@
 import { db } from "./index";
+import { verifyActivities } from "./verify-activities";
 import { verifyDatabase } from "./verify-core";
 import { verifyItems } from "./verify-items";
 
-Promise.all([verifyDatabase(db), verifyItems(db)])
-  .then(([foods, items]) => {
-    const checks = foods.checks + items.checks;
-    const failures = [...foods.failures, ...items.failures];
+Promise.all([verifyDatabase(db), verifyItems(db), verifyActivities(db)])
+  .then((results) => {
+    const checks = results.reduce((sum, r) => sum + r.checks, 0);
+    const failures = results.flatMap((r) => r.failures);
     if (failures.length) {
       console.error(`FAILED: ${failures.length} of ${checks} checks`);
       for (const f of failures) console.error(" - " + f);
