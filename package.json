@@ -13,7 +13,8 @@
     "db:verify": "tsx ./src/db/verify.ts",
     "check:datasets": "tsx ./src/lib/datasets.selfcheck.ts",
     "db:seed-items": "tsx ./src/db/seed-items.ts",
-    "db:seed-activities": "tsx ./src/db/seed-activities.ts"
+    "db:seed-activities": "tsx ./src/db/seed-activities.ts",
+    "db:seed-goals": "tsx ./src/db/seed-goals.ts"
   },
   "dependencies": {
     "@mantine/core": "^9.8.2",

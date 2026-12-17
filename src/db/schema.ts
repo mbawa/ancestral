@@ -671,6 +671,12 @@ export const goalEntries = pgTable(
     summary: text("summary").notNull(),
     evidenceLevel: text("evidence_level").notNull(),
     impact: text("impact").notNull().default("medium"),
+    /** Very short claim shown on cards and in games (about 6 words, e.g. "Slows visible skin aging"). */
+    tag: text("tag"),
+    /** Natural-sounding yes/no question for the goal game; falls back to a template when empty. */
+    question: text("question"),
+    /** Entries can be hidden from the goal game without being unpublished. */
+    askInGame: boolean("ask_in_game").notNull().default(true),
 
     // Frequency, usually taken from the sources. All three set, or none.
     frequencyAmount: num("frequency_amount", 8, 2),
@@ -692,6 +698,7 @@ export const goalEntries = pgTable(
       sql`num_nonnulls(${t.foodId}, ${t.itemId}, ${t.activityId}, ${t.foodGroupId}, ${t.groupId}) = 1`,
     ),
     check("goal_entries_action_chk", sql`${t.action} in ('start','increase','keep','reduce','stop')`),
+    check("goal_entries_tag_chk", sql`${t.tag} is null or char_length(${t.tag}) <= 60`),
     check(
       "goal_entries_evidence_chk",
       sql`${t.evidenceLevel} in ('strong','moderate','limited','traditional','debated')`,
