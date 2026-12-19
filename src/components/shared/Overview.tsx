@@ -10,7 +10,7 @@ interface Props {
   safetyNote?: string;
 }
 
-export default function FoodOverview({ overview, overviewMore, safetyNote }: Props) {
+export default function Overview({ overview, overviewMore, safetyNote }: Props) {
   const [expanded, setExpanded] = useState(false);
   return (
     <Paper withBorder radius="md" p="md">

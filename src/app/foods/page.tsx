@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Container, Paper, Stack, Text, Title } from "@mantine/core";
-import AppLink from "@/components/food/AppLink";
+import AppLink from "@/components/shared/AppLink";
 import { getAllCategories, getAllFoods } from "@/lib/foods";
 
 export const metadata: Metadata = {

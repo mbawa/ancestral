@@ -3,8 +3,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Badge, Box, Container, Group, Paper, Skeleton, Stack, Text, Title } from "@mantine/core";
-import FoodBreadcrumbs from "@/components/food/FoodBreadcrumbs";
-import FoodOverview from "@/components/food/FoodOverview";
+import PageBreadcrumbs from "@/components/shared/PageBreadcrumbs";
+import Overview from "@/components/shared/Overview";
 import ItemImage from "@/components/item/ItemImage";
 import ItemScroller from "@/components/item/ItemScroller";
 import ItemSources from "@/components/item/ItemSources";
@@ -67,7 +67,7 @@ async function ItemPageContent({ params }: { params: Params }) {
 
   return (
     <Stack gap="md">
-      <FoodBreadcrumbs
+      <PageBreadcrumbs
         items={[
           { label: "Home", href: "/" },
           { label: "Items", href: "/items" },
@@ -107,7 +107,7 @@ async function ItemPageContent({ params }: { params: Params }) {
         </Group>
       </Paper>
 
-      <FoodOverview overview={item.overview} overviewMore={item.overviewMore} safetyNote={item.safetyNote} />
+      <Overview overview={item.overview} overviewMore={item.overviewMore} safetyNote={item.safetyNote} />
 
       <ItemScroller id="alternatives" title="Alternatives" items={alternatives} />
       <ItemScroller title="Related items" items={related} />

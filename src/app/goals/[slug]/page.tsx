@@ -2,8 +2,8 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Box, Container, Paper, Skeleton, Stack, Text, Title } from "@mantine/core";
-import FoodBreadcrumbs from "@/components/food/FoodBreadcrumbs";
-import FoodOverview from "@/components/food/FoodOverview";
+import PageBreadcrumbs from "@/components/shared/PageBreadcrumbs";
+import Overview from "@/components/shared/Overview";
 import GoalEntryList from "@/components/goal/GoalEntryList";
 import GoalImage from "@/components/goal/GoalImage";
 import GoalSources from "@/components/goal/GoalSources";
@@ -58,7 +58,7 @@ async function GoalPageContent({ params }: { params: Params }) {
 
   return (
     <Stack gap="md">
-      <FoodBreadcrumbs
+      <PageBreadcrumbs
         items={[
           { label: "Home", href: "/" },
           { label: "Goals", href: "/goals" },
@@ -75,7 +75,7 @@ async function GoalPageContent({ params }: { params: Params }) {
         <GoalImage slug={goal.slug} name={goal.name} alt={goal.heroImageAlt} sizes="(min-width: 48em) 600px, 100vw" priority />
       </Box>
 
-      <FoodOverview overview={goal.overview} overviewMore={goal.overviewMore} safetyNote={goal.caution} />
+      <Overview overview={goal.overview} overviewMore={goal.overviewMore} safetyNote={goal.caution} />
 
       <Paper withBorder radius="md" p="sm">
         <Text fz="xs" c="dimmed">

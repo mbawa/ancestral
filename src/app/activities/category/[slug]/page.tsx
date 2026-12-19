@@ -3,8 +3,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Container, Skeleton, SimpleGrid, Stack, Text, Title } from "@mantine/core";
 import ActivityCard from "@/components/activity/ActivityCard";
-import AppLink from "@/components/food/AppLink";
-import FoodBreadcrumbs from "@/components/food/FoodBreadcrumbs";
+import AppLink from "@/components/shared/AppLink";
+import PageBreadcrumbs from "@/components/shared/PageBreadcrumbs";
 import {
   getActivitiesInGroup, getActivityGroups, getChildGroups, getGroupAncestors, getGroupBySlug,
 } from "@/lib/activities";
@@ -50,7 +50,7 @@ async function ActivityCategoryContent({ params }: { params: Params }) {
 
   return (
     <Stack gap="md">
-      <FoodBreadcrumbs
+      <PageBreadcrumbs
         items={[
           { label: "Home", href: "/" },
           { label: "Activities", href: "/activities" },

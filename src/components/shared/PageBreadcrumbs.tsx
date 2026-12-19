@@ -6,7 +6,7 @@ export interface Crumb {
   href?: string;
 }
 
-export default function FoodBreadcrumbs({ items }: { items: Crumb[] }) {
+export default function PageBreadcrumbs({ items }: { items: Crumb[] }) {
   return (
     <Breadcrumbs separator="/" separatorMargin={6} aria-label="Breadcrumb">
       {items.map((c) =>

@@ -2,10 +2,10 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Box, Container, Skeleton, Stack, Text, Title } from "@mantine/core";
-import FoodBreadcrumbs from "@/components/food/FoodBreadcrumbs";
+import PageBreadcrumbs from "@/components/shared/PageBreadcrumbs";
 import FoodGallery from "@/components/food/FoodGallery";
 import FoodHero from "@/components/food/FoodHero";
-import FoodOverview from "@/components/food/FoodOverview";
+import Overview from "@/components/shared/Overview";
 import FoodQuickLinks from "@/components/food/FoodQuickLinks";
 import FoodSources from "@/components/food/FoodSources";
 import FoodNutrition from "@/components/food/FoodNutrition";
@@ -73,7 +73,7 @@ async function FoodPageContent({ params }: { params: Params }) {
 
   return (
     <Stack gap="md">
-      <FoodBreadcrumbs
+      <PageBreadcrumbs
         items={[
           { label: "Home", href: "/" },
           { label: "Foods", href: "/foods" },
@@ -89,7 +89,7 @@ async function FoodPageContent({ params }: { params: Params }) {
 
       <FoodHero food={food} highlights={highlights} />
       <FoodQuickLinks slug={food.slug} compareOptions={compareOptions} />
-      <FoodOverview overview={food.overview} overviewMore={food.overviewMore} safetyNote={food.safetyNote} />
+      <Overview overview={food.overview} overviewMore={food.overviewMore} safetyNote={food.safetyNote} />
 
       <FoodNutrition food={food} defs={defs} />
 

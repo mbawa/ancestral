@@ -2,8 +2,8 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Container, Skeleton, SimpleGrid, Stack, Text, Title } from "@mantine/core";
-import AppLink from "@/components/food/AppLink";
-import FoodBreadcrumbs from "@/components/food/FoodBreadcrumbs";
+import AppLink from "@/components/shared/AppLink";
+import PageBreadcrumbs from "@/components/shared/PageBreadcrumbs";
 import ItemCard from "@/components/item/ItemCard";
 import {
   getChildGroups, getGroupAncestors, getGroupBySlug, getItemGroups, getItemsInGroup,
@@ -50,7 +50,7 @@ async function ItemCategoryContent({ params }: { params: Params }) {
 
   return (
     <Stack gap="md">
-      <FoodBreadcrumbs
+      <PageBreadcrumbs
         items={[
           { label: "Home", href: "/" },
           { label: "Items", href: "/items" },

@@ -671,7 +671,7 @@ export const goalEntries = pgTable(
     summary: text("summary").notNull(),
     evidenceLevel: text("evidence_level").notNull(),
     impact: text("impact").notNull().default("medium"),
-    /** Very short claim shown on cards and in games (about 6 words, e.g. "Slows visible skin aging"). */
+        /** Very short claim shown on cards and in games (about 6 words, e.g. "Slows visible skin aging"). */
     tag: text("tag"),
     /** Natural-sounding yes/no question for the goal game; falls back to a template when empty. */
     question: text("question"),
@@ -698,12 +698,12 @@ export const goalEntries = pgTable(
       sql`num_nonnulls(${t.foodId}, ${t.itemId}, ${t.activityId}, ${t.foodGroupId}, ${t.groupId}) = 1`,
     ),
     check("goal_entries_action_chk", sql`${t.action} in ('start','increase','keep','reduce','stop')`),
-    check("goal_entries_tag_chk", sql`${t.tag} is null or char_length(${t.tag}) <= 60`),
     check(
       "goal_entries_evidence_chk",
       sql`${t.evidenceLevel} in ('strong','moderate','limited','traditional','debated')`,
     ),
     check("goal_entries_impact_chk", sql`${t.impact} in ('high','medium','low')`),
+    check("goal_entries_tag_chk", sql`${t.tag} is null or char_length(${t.tag}) <= 60`),
     check("goal_entries_status_chk", sql`${t.status} in ('draft','published','hold')`),
     check(
       "goal_entries_freq_chk",

@@ -6,8 +6,8 @@ import { Badge, Box, Container, Group, Paper, Skeleton, Stack, Text, Title } fro
 import ActivityImage from "@/components/activity/ActivityImage";
 import ActivityScroller from "@/components/activity/ActivityScroller";
 import ActivitySources from "@/components/activity/ActivitySources";
-import FoodBreadcrumbs from "@/components/food/FoodBreadcrumbs";
-import FoodOverview from "@/components/food/FoodOverview";
+import PageBreadcrumbs from "@/components/shared/PageBreadcrumbs";
+import Overview from "@/components/shared/Overview";
 import {
   getActivityBySlug, getActivityGroups, getAllActivities, getGroup, getMoreFromGroup, getRelatedActivities,
 } from "@/lib/activities";
@@ -67,7 +67,7 @@ async function ActivityPageContent({ params }: { params: Params }) {
 
   return (
     <Stack gap="md">
-      <FoodBreadcrumbs
+      <PageBreadcrumbs
         items={[
           { label: "Home", href: "/" },
           { label: "Activities", href: "/activities" },
@@ -101,7 +101,7 @@ async function ActivityPageContent({ params }: { params: Params }) {
         </Group>
       </Paper>
 
-      <FoodOverview overview={activity.overview} overviewMore={activity.overviewMore} safetyNote={activity.safetyNote} />
+      <Overview overview={activity.overview} overviewMore={activity.overviewMore} safetyNote={activity.safetyNote} />
 
       {activity.howToStart && (
         <Paper withBorder radius="md" p="md">

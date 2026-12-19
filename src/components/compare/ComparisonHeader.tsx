@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ActionIcon, Box, Modal, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
 import { IconSearch } from "@tabler/icons-react";
-import AppLink from "@/components/food/AppLink";
+import AppLink from "@/components/shared/AppLink";
 import FoodAutocomplete, { type FoodOption } from "@/components/food/FoodAutocomplete";
 import FoodThumb from "@/components/food/FoodThumb";
 import type { CompareFood, Side } from "./types";

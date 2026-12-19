@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { Container, Skeleton, Stack, Title } from "@mantine/core";
 import ComparisonView from "@/components/compare/ComparisonView";
 import PopularRivals from "@/components/compare/PopularRivals";
-import FoodBreadcrumbs from "@/components/food/FoodBreadcrumbs";
+import PageBreadcrumbs from "@/components/shared/PageBreadcrumbs";
 import { getFoodImages } from "@/lib/food-images";
 import { pairHref, parsePair } from "@/lib/compare";
 import {
@@ -101,7 +101,7 @@ async function CompareContent({ params }: { params: Params }) {
 
   return (
     <Stack gap="md">
-      <FoodBreadcrumbs
+      <PageBreadcrumbs
         items={[
           { label: "Home", href: "/" },
           { label: "Compare" },

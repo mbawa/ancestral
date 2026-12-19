@@ -1,5 +1,5 @@
 import { Paper, Stack, Title } from "@mantine/core";
-import AppLink from "@/components/food/AppLink";
+import AppLink from "@/components/shared/AppLink";
 
 export interface RivalLink {
   href: string;
