@@ -1,10 +1,11 @@
 import { db } from "./index";
 import { verifyActivities } from "./verify-activities";
 import { verifyDatabase } from "./verify-core";
+import { verifyDiets } from "./verify-diets";
 import { verifyGoals } from "./verify-goals";
 import { verifyItems } from "./verify-items";
 
-Promise.all([verifyDatabase(db), verifyItems(db), verifyActivities(db), verifyGoals(db)])
+Promise.all([verifyDatabase(db), verifyItems(db), verifyActivities(db), verifyGoals(db), verifyDiets(db)])
   .then((results) => {
     const checks = results.reduce((sum, r) => sum + r.checks, 0);
     const failures = results.flatMap((r) => r.failures);

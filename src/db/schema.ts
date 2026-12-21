@@ -754,3 +754,205 @@ export const goalEntrySources = pgTable(
     index("goal_entry_sources_source_idx").on(t.sourceId),
   ],
 );
+
+
+
+
+// ---------------------------------------------------------------------------
+// 11. Diets (eating patterns) and their entries
+// ---------------------------------------------------------------------------
+//
+// A diet page is built from diet_entries: each entry points at ONE target (a food,
+// food group, item, activity or item/activity group) with a LEVEL (how central it is
+// to the diet) and optional preparation tags (raw, soaked, ...). The sources on an
+// entry say what the diet ITSELF prescribes ("defines"); they are not health claims.
+// Whether research or followers support a diet is told separately, in diet_findings,
+// which always carry a basis (trials, observational, follower survey, traditional
+// record, expert opinion) so every diet gets the same two blocks.
+
+export const diets = pgTable(
+  "diets",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    slug: text("slug").notNull().unique(),
+    name: text("name").notNull(),
+    tagline: text("tagline"),
+    overview: text("overview").notNull(),
+    overviewMore: text("overview_more"),
+    /** Who or what the diet comes from (a person, a foundation, a region), in plain words. */
+    origin: text("origin"),
+    /** Traditional-food fit: how closely the diet matches traditional whole-food eating. */
+    fit: text("fit").notNull(),
+    /** One sentence saying why it got that label. */
+    fitNote: text("fit_note"),
+    /** Who should talk to a professional first. Required on published diets (db:verify). */
+    caution: text("caution"),
+    status: text("status").notNull().default("draft"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check("diets_fit_chk", sql`${t.fit} in ('high','partial','low','baseline')`),
+    check("diets_status_chk", sql`${t.status} in ('draft','published','hold','archived')`),
+    check("diets_slug_chk", sql`${t.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`),
+  ],
+);
+
+export const dietEntries = pgTable(
+  "diet_entries",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    dietId: integer("diet_id")
+      .notNull()
+      .references(() => diets.id, { onDelete: "cascade" }),
+
+    // Exactly one target (enforced by diet_entries_one_target_chk).
+    foodId: integer("food_id").references(() => foods.id, { onDelete: "cascade" }),
+    foodGroupId: integer("food_group_id").references(() => foodGroups.id, { onDelete: "cascade" }),
+    itemId: integer("item_id").references(() => items.id, { onDelete: "cascade" }),
+    activityId: integer("activity_id").references(() => activities.id, { onDelete: "cascade" }),
+    /** An item or activity group; its `domain` says which. */
+    groupId: integer("group_id").references(() => groups.id, { onDelete: "cascade" }),
+
+    /**
+     * How central this is to the diet. staple, regular and occasional go under
+     * "Foods to eat"; limited and excluded go under "Foods to avoid". Labels in the UI:
+     * Staple, Regular, Occasional, Limit, Avoid.
+     */
+    level: text("level").notNull(),
+    /** Preparation tags: raw, soaked, sprouted, fermented, cooked, grass-fed, pastured, organic. */
+    prep: text("prep").array().notNull().default(sql`'{}'::text[]`),
+    /** One plain sentence of detail, e.g. "Only from pasture-raised animals". */
+    note: text("note"),
+    status: text("status").notNull().default("draft"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check(
+      "diet_entries_one_target_chk",
+      sql`num_nonnulls(${t.foodId}, ${t.foodGroupId}, ${t.itemId}, ${t.activityId}, ${t.groupId}) = 1`,
+    ),
+    check("diet_entries_level_chk", sql`${t.level} in ('staple','regular','occasional','limited','excluded')`),
+    check(
+      "diet_entries_prep_chk",
+      sql`${t.prep} <@ ARRAY['raw','soaked','sprouted','fermented','cooked','grass-fed','pastured','organic']::text[]`,
+    ),
+    check("diet_entries_status_chk", sql`${t.status} in ('draft','published')`),
+    uniqueIndex("diet_entries_food_uq").on(t.dietId, t.foodId).where(sql`${t.foodId} is not null`),
+    uniqueIndex("diet_entries_food_group_uq").on(t.dietId, t.foodGroupId).where(sql`${t.foodGroupId} is not null`),
+    uniqueIndex("diet_entries_item_uq").on(t.dietId, t.itemId).where(sql`${t.itemId} is not null`),
+    uniqueIndex("diet_entries_activity_uq").on(t.dietId, t.activityId).where(sql`${t.activityId} is not null`),
+    uniqueIndex("diet_entries_group_uq").on(t.dietId, t.groupId).where(sql`${t.groupId} is not null`),
+    index("diet_entries_diet_idx").on(t.dietId, t.status),
+  ],
+);
+
+/** Where an entry's rule comes from: the diet's own guidelines. */
+export const dietEntrySources = pgTable(
+  "diet_entry_sources",
+  {
+    entryId: integer("entry_id")
+      .notNull()
+      .references(() => dietEntries.id, { onDelete: "cascade" }),
+    sourceId: integer("source_id")
+      .notNull()
+      .references(() => sources.id),
+    /** defines = the diet's own guideline says this; context = background. */
+    role: text("role").notNull().default("defines"),
+    note: text("note"),
+    locator: text("locator"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.entryId, t.sourceId] }),
+    check("diet_entry_sources_role_chk", sql`${t.role} in ('defines','context')`),
+    index("diet_entry_sources_source_idx").on(t.sourceId),
+  ],
+);
+
+/** The diet's own definition documents (foundation site, book, guideline). */
+export const dietSources = pgTable(
+  "diet_sources",
+  {
+    dietId: integer("diet_id")
+      .notNull()
+      .references(() => diets.id, { onDelete: "cascade" }),
+    sourceId: integer("source_id")
+      .notNull()
+      .references(() => sources.id),
+    role: text("role").notNull().default("defines"),
+    note: text("note"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.dietId, t.sourceId] }),
+    check("diet_sources_role_chk", sql`${t.role} in ('defines','context')`),
+  ],
+);
+
+/**
+ * What is known and reported about a diet, shown in two equal blocks:
+ * "What research shows" (trials, observational, expert opinion) and
+ * "What followers and traditions report" (follower survey, traditional record).
+ * `unknown` findings let a diet say "little controlled research yet" as a plain fact.
+ */
+export const dietFindings = pgTable(
+  "diet_findings",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    dietId: integer("diet_id")
+      .notNull()
+      .references(() => diets.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    basis: text("basis").notNull(),
+    text: text("text").notNull(),
+    status: text("status").notNull().default("draft"),
+    sortOrder: integer("sort_order").notNull().default(0),
+  },
+  (t) => [
+    check("diet_findings_kind_chk", sql`${t.kind} in ('benefit','risk','unknown')`),
+    check(
+      "diet_findings_basis_chk",
+      sql`${t.basis} in ('trials','observational','expert-opinion','follower-survey','traditional-record')`,
+    ),
+    check("diet_findings_status_chk", sql`${t.status} in ('draft','published')`),
+    index("diet_findings_diet_idx").on(t.dietId, t.status),
+  ],
+);
+
+export const dietFindingSources = pgTable(
+  "diet_finding_sources",
+  {
+    findingId: integer("finding_id")
+      .notNull()
+      .references(() => dietFindings.id, { onDelete: "cascade" }),
+    sourceId: integer("source_id")
+      .notNull()
+      .references(() => sources.id),
+    note: text("note"),
+    locator: text("locator"),
+  },
+  (t) => [primaryKey({ columns: [t.findingId, t.sourceId] }), index("diet_finding_sources_source_idx").on(t.sourceId)],
+);
+
+export const dietRelations = pgTable(
+  "diet_relations",
+  {
+    dietId: integer("diet_id")
+      .notNull()
+      .references(() => diets.id, { onDelete: "cascade" }),
+    relatedDietId: integer("related_diet_id")
+      .notNull()
+      .references(() => diets.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull().default("similar"),
+    /** How they differ, in one sentence (shown as "Paleo vs Primal: ..."). */
+    note: text("note"),
+    rank: integer("rank").notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ columns: [t.dietId, t.relatedDietId] }),
+    check("diet_relations_kind_chk", sql`${t.kind} in ('similar','contrast','variant')`),
+    check("diet_relations_self_chk", sql`${t.dietId} <> ${t.relatedDietId}`),
+  ],
+);
