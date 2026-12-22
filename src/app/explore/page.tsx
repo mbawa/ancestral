@@ -3,18 +3,25 @@ import Link from "next/link";
 import { Container, Paper, SimpleGrid, Stack, Text, Title } from "@mantine/core";
 import { LIBRARY_LINKS, TOOL_LINKS } from "@/components/nav/nav-config";
 import { getAllActivities } from "@/lib/activities";
+import { getAllDiets } from "@/lib/diets";
 import { getAllFoods } from "@/lib/foods";
 import { getAllItems } from "@/lib/items";
 
 export const metadata: Metadata = {
   title: "Explore | Ancestral",
-  description: "Everything in the Ancestral library: foods, items, activities and tools.",
+  description: "Everything in the Ancestral library: foods, diets, items, activities and tools.",
 };
 
 export default async function ExplorePage() {
-  const [foods, items, activities] = await Promise.all([getAllFoods(), getAllItems(), getAllActivities()]);
+  const [foods, items, activities, diets] = await Promise.all([
+    getAllFoods(),
+    getAllItems(),
+    getAllActivities(),
+    getAllDiets(),
+  ]);
   const counts: Record<string, number> = {
     "/foods": foods.length,
+    "/diets": diets.length,
     "/items": items.length,
     "/activities": activities.length,
   };

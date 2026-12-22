@@ -12,7 +12,7 @@ import path from "node:path";
 const EXT = /\.(jpe?g|png|webp|avif)$/i;
 const CUTOUT = /^cutout\.png$/i;
 
-export type EntityFolder = "items" | "activities" | "goals";
+export type EntityFolder = "items" | "activities" | "goals" | "diets";
 
 export interface EntityImages {
   main?: string;

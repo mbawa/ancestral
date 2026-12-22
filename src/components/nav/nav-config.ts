@@ -12,6 +12,7 @@ export interface NavLink {
 /** Library routes: shown under "Explore" (desktop menu and the /explore page). */
 export const LIBRARY_LINKS: NavLink[] = [
   { label: "Foods", href: "/foods", description: "Nutrient profiles for whole foods" },
+  { label: "Diets", href: "/diets", description: "What each diet says to eat and avoid, and what is known" },
   { label: "Items", href: "/items", description: "Cookware, clothing, sun gear and more" },
   { label: "Activities", href: "/activities", description: "Habits and practices, with how to start" },
 ];
