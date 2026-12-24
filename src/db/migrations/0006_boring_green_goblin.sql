@@ -1,0 +1,2 @@
+ALTER TABLE "diet_findings" DROP CONSTRAINT "diet_findings_kind_chk";--> statement-breakpoint
+ALTER TABLE "diet_findings" ADD CONSTRAINT "diet_findings_kind_chk" CHECK ("diet_findings"."kind" in ('benefit','risk','unknown', 'context));

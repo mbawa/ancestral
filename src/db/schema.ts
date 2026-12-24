@@ -911,7 +911,7 @@ export const dietFindings = pgTable(
     sortOrder: integer("sort_order").notNull().default(0),
   },
   (t) => [
-    check("diet_findings_kind_chk", sql`${t.kind} in ('benefit','risk','unknown')`),
+    check("diet_findings_kind_chk", sql`${t.kind} in ('benefit','risk','unknown', 'context)`),
     check(
       "diet_findings_basis_chk",
       sql`${t.basis} in ('trials','observational','expert-opinion','follower-survey','traditional-record')`,

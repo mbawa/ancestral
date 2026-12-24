@@ -3,7 +3,7 @@ import type { TargetKind } from "./goal-types";
 export type DietFit = "high" | "partial" | "low" | "baseline";
 export type DietLevel = "staple" | "regular" | "occasional" | "limited" | "excluded";
 export type PrepTag = "raw" | "soaked" | "sprouted" | "fermented" | "cooked" | "grass-fed" | "pastured" | "organic";
-export type FindingKind = "benefit" | "risk" | "unknown";
+export type FindingKind = "benefit" | "risk" | "unknown" | "context";
 export type FindingBasis = "trials" | "observational" | "expert-opinion" | "follower-survey" | "traditional-record";
 
 /** Labels shown on entries. Staple, Regular and Occasional sit under "Foods to eat"; Limit and Avoid under "Foods to avoid". */

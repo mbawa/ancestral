@@ -43,6 +43,13 @@
       "when": 1797767113727,
       "tag": "0005_organic_deadpool",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798131983048,
+      "tag": "0006_boring_green_goblin",
+      "breakpoints": true
     }
   ]
 }

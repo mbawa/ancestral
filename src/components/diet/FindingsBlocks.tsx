@@ -6,6 +6,7 @@ const KIND: Record<FindingKind, { label: string; color: string }> = {
   benefit: { label: "Benefit", color: "green" },
   risk: { label: "Risk", color: "red" },
   unknown: { label: "Not known yet", color: "gray" },
+    context: { label: "Background", color: "blue" },
 };
 
 function Block({ title, subtitle, findings }: { title: string; subtitle: string; findings: DietFindingView[] }) {
